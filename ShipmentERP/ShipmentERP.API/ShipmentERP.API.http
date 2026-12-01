@@ -1,0 +1,6 @@
+@ShipmentERP.API_HostAddress = http://localhost:5130
+
+GET {{ShipmentERP.API_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###

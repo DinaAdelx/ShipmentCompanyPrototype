@@ -1,0 +1,7 @@
+<Solution>
+  <Project Path="ShipmentERP.API/ShipmentERP.API.csproj" />
+  <Project Path="ShipmentERP.Application/ShipmentERP.Application.csproj" />
+  <Project Path="ShipmentERP.Domain/ShipmentERP.Domain.csproj" />
+  <Project Path="ShipmentERP.Infrastructure/ShipmentERP.Infrastructure.csproj" />
+  <Project Path="ShipmentERP.Tests/ShipmentERP.Tests.csproj" />
+</Solution>
