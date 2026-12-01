@@ -8,6 +8,7 @@ namespace ShipmentERP.Application.Reporting;
 public record DashboardFilter(
     DateTime? FromDate = null,
     DateTime? ToDate = null,
+    int? DepartmentId = null,
     int? CustomerId = null,
     int? VendorId = null,
     ShipmentStatus? Status = null,
@@ -30,27 +31,14 @@ public class BiReportingService
         var delayed = await shipmentsQuery.CountAsync(s =>
             s.Status == ShipmentStatus.Delayed || s.Status == ShipmentStatus.Exception, ct);
 
-        var invoiceQuery = _db.CustomerInvoices.Where(i => i.Status != InvoiceStatus.Cancelled);
-        if (filter.FromDate.HasValue) invoiceQuery = invoiceQuery.Where(i => i.IssuedDate >= filter.FromDate.Value);
-        if (filter.ToDate.HasValue) invoiceQuery = invoiceQuery.Where(i => i.IssuedDate <= filter.ToDate.Value);
-        if (filter.CustomerId.HasValue) invoiceQuery = invoiceQuery.Where(i => i.CustomerId == filter.CustomerId.Value);
-
-        var invoiceAmounts = await invoiceQuery
-            .Select(i => new { i.SubTotal, i.TotalAmount, i.PaidAmount, i.Status })
-            .ToListAsync(ct);
-
-        var totalRevenue = invoiceAmounts.Sum(i => i.SubTotal);
-        var outstandingReceivables = invoiceAmounts
+        var invoiceQuery = ApplyInvoiceFilters(_db.CustomerInvoices.AsQueryable(), filter);
+        var totalRevenue = (decimal)await invoiceQuery.SumAsync(i => (double)i.SubTotal, ct);
+        var outstandingReceivables = (decimal)await invoiceQuery
             .Where(i => i.Status != InvoiceStatus.Paid)
-            .Sum(i => i.TotalAmount - i.PaidAmount);
+            .SumAsync(i => (double)(i.TotalAmount - i.PaidAmount), ct);
 
-        var expenseQuery = _db.Expenses.AsQueryable();
-        if (filter.FromDate.HasValue) expenseQuery = expenseQuery.Where(e => e.ExpenseDate >= filter.FromDate.Value);
-        if (filter.ToDate.HasValue) expenseQuery = expenseQuery.Where(e => e.ExpenseDate <= filter.ToDate.Value);
-        if (filter.VendorId.HasValue) expenseQuery = expenseQuery.Where(e => e.VendorId == filter.VendorId.Value);
-
-        var expenseAmounts = await expenseQuery.Select(e => e.Amount).ToListAsync(ct);
-        var totalExpenses = expenseAmounts.Sum();
+        var expenseQuery = ApplyExpenseFilters(_db.Expenses.AsQueryable(), filter);
+        var totalExpenses = (decimal)await expenseQuery.SumAsync(e => (double)e.Amount, ct);
 
         return new
         {
@@ -58,10 +46,10 @@ public class BiReportingService
             ShipmentsInProgress = inProgress,
             DeliveredShipments = delivered,
             DelayedShipments = delayed,
-            TotalRevenue = totalRevenue,
-            TotalExpenses = totalExpenses,
-            EstimatedProfit = totalRevenue - totalExpenses,
-            OutstandingCustomerInvoices = outstandingReceivables
+            TotalRevenue = Math.Round(totalRevenue, 2),
+            TotalExpenses = Math.Round(totalExpenses, 2),
+            EstimatedProfit = Math.Round(totalRevenue - totalExpenses, 2),
+            OutstandingCustomerInvoices = Math.Round(outstandingReceivables, 2)
         };
     }
 
@@ -84,23 +72,25 @@ public class BiReportingService
             : 0.0;
 
         var delayedByCarrier = await _db.ShipmentAssignments
-            .Include(a => a.Shipment)
-            .Include(a => a.Vendor)
-            .Where(a => a.VendorId != null && (a.Shipment.Status == ShipmentStatus.Delayed || a.Shipment.Status == ShipmentStatus.Exception))
+            .Where(a => a.VendorId != null
+                && (!filter.VendorId.HasValue || a.VendorId == filter.VendorId.Value)
+                && (a.Shipment.Status == ShipmentStatus.Delayed || a.Shipment.Status == ShipmentStatus.Exception))
             .GroupBy(a => a.Vendor!.Name)
             .Select(g => new { Carrier = g.Key, DelayedCount = g.Count() })
             .ToListAsync(ct);
 
-        var destRows = await shipmentsQuery
-            .Select(s => new { s.DestinationCity, s.WeightKg })
+        var volumeByDestination = await shipmentsQuery
+            .GroupBy(s => s.DestinationCity)
+            .Select(g => new
+            {
+                Destination = g.Key,
+                Count = g.Count(),
+                TotalWeightKg = Math.Round((decimal)g.Sum(x => (double)x.WeightKg), 2)
+            })
+            .OrderByDescending(x => x.Count)
             .ToListAsync(ct);
 
-        var volumeByDestination = destRows
-            .GroupBy(s => s.DestinationCity)
-            .Select(g => new { Destination = g.Key, Count = g.Count(), TotalWeightKg = g.Sum(x => x.WeightKg) })
-            .OrderByDescending(x => x.Count)
-            .ToList();
-
+        // Warehouse utilization is facility-level capacity and is not filtered by customer/status
         var warehouseUtilization = await _db.Warehouses
             .Select(w => new
             {
@@ -122,75 +112,96 @@ public class BiReportingService
         };
     }
 
-    public async Task<object> GetFinanceDashboardAsync(CancellationToken ct = default)
+    public async Task<object> GetFinanceDashboardAsync(DashboardFilter filter, CancellationToken ct = default)
     {
-        var invoices = await _db.CustomerInvoices.Include(i => i.Customer)
-            .Where(i => i.Status != InvoiceStatus.Cancelled)
-            .ToListAsync(ct);
+        var invoiceQuery = ApplyInvoiceFilters(_db.CustomerInvoices.Include(i => i.Customer), filter);
+        var expenseQuery = ApplyExpenseFilters(_db.Expenses.AsQueryable(), filter);
 
-        var expenses = await _db.Expenses.ToListAsync(ct);
+        var totalRevenue = (decimal)await invoiceQuery.SumAsync(i => (double)i.SubTotal, ct);
+        var totalExpenses = (decimal)await expenseQuery.SumAsync(e => (double)e.Amount, ct);
+        var outstandingReceivables = (decimal)await invoiceQuery
+            .Where(i => i.Status != InvoiceStatus.Paid)
+            .SumAsync(i => (double)(i.TotalAmount - i.PaidAmount), ct);
 
-        var revenueByMonth = invoices
-            .GroupBy(i => i.IssuedDate.ToString("yyyy-MM"))
+        var vendorInvQuery = _db.VendorInvoices.Where(v => v.Status != InvoiceStatus.Paid && v.Status != InvoiceStatus.Cancelled);
+        if (filter.VendorId.HasValue) vendorInvQuery = vendorInvQuery.Where(v => v.VendorId == filter.VendorId.Value);
+        var outstandingPayables = (decimal)await vendorInvQuery.SumAsync(v => (double)(v.Amount - v.PaidAmount), ct);
+
+        var revenueByMonth = (await invoiceQuery
+            .Select(i => new { i.IssuedDate.Year, i.IssuedDate.Month, i.SubTotal })
+            .ToListAsync(ct))
+            .GroupBy(x => $"{x.Year:D4}-{x.Month:D2}")
             .OrderBy(g => g.Key)
             .Select(g => new { Month = g.Key, Amount = g.Sum(x => x.SubTotal) });
 
-        var expensesByMonth = expenses
-            .GroupBy(e => e.ExpenseDate.ToString("yyyy-MM"))
+        var expensesByMonth = (await expenseQuery
+            .Select(e => new { e.ExpenseDate.Year, e.ExpenseDate.Month, e.Amount })
+            .ToListAsync(ct))
+            .GroupBy(x => $"{x.Year:D4}-{x.Month:D2}")
             .OrderBy(g => g.Key)
             .Select(g => new { Month = g.Key, Amount = g.Sum(x => x.Amount) });
 
-        var revenueByCustomer = invoices
+        var revenueByCustomer = (await invoiceQuery
             .GroupBy(i => i.Customer.CompanyName)
-            .Select(g => new { Customer = g.Key, Revenue = g.Sum(x => x.SubTotal) })
-            .OrderByDescending(x => x.Revenue);
-
-        var outstandingReceivables = invoices
-            .Where(i => i.Status != InvoiceStatus.Paid)
-            .Sum(i => i.TotalAmount - i.PaidAmount);
-
-        var payableBalances = await _db.VendorInvoices
-            .Where(v => v.Status != InvoiceStatus.Paid && v.Status != InvoiceStatus.Cancelled)
-            .Select(v => v.Amount - v.PaidAmount)
-            .ToListAsync(ct);
-        var outstandingPayables = payableBalances.Sum();
-
-        var totalRevenue = invoices.Sum(i => i.SubTotal);
-        var totalExpenses = expenses.Sum(e => e.Amount);
+            .Select(g => new { Customer = g.Key, Revenue = Math.Round((decimal)g.Sum(x => (double)x.SubTotal), 2) })
+            .ToListAsync(ct))
+            .OrderByDescending(x => x.Revenue)
+            .ToList();
 
         return new
         {
             RevenueByMonth = revenueByMonth,
             ExpensesByMonth = expensesByMonth,
-            TotalRevenue = totalRevenue,
-            TotalExpenses = totalExpenses,
-            NetProfit = totalRevenue - totalExpenses,
-            OutstandingReceivables = outstandingReceivables,
-            OutstandingVendorPayables = outstandingPayables,
+            TotalRevenue = Math.Round(totalRevenue, 2),
+            TotalExpenses = Math.Round(totalExpenses, 2),
+            NetProfit = Math.Round(totalRevenue - totalExpenses, 2),
+            OutstandingReceivables = Math.Round(outstandingReceivables, 2),
+            OutstandingVendorPayables = Math.Round(outstandingPayables, 2),
             RevenueByCustomer = revenueByCustomer
         };
     }
 
-    public async Task<object> GetVendorDashboardAsync(CancellationToken ct = default)
+    public async Task<object> GetVendorDashboardAsync(DashboardFilter filter, CancellationToken ct = default)
     {
-        var vendors = await _db.Vendors.ToListAsync(ct);
-        var assignments = await _db.ShipmentAssignments.Include(a => a.Shipment).Where(a => a.VendorId != null).ToListAsync(ct);
-        var expenses = await _db.Expenses.Where(e => e.VendorId != null).ToListAsync(ct);
+        var vendorQuery = _db.Vendors.AsQueryable();
+        if (filter.VendorId.HasValue) vendorQuery = vendorQuery.Where(v => v.Id == filter.VendorId.Value);
+
+        var assignQuery = _db.ShipmentAssignments.Where(a => a.VendorId != null);
+        if (filter.FromDate.HasValue) assignQuery = assignQuery.Where(a => a.Shipment.CreatedAt >= filter.FromDate.Value);
+        if (filter.ToDate.HasValue) assignQuery = assignQuery.Where(a => a.Shipment.CreatedAt <= filter.ToDate.Value);
+        if (filter.Status.HasValue) assignQuery = assignQuery.Where(a => a.Shipment.Status == filter.Status.Value);
+        if (!string.IsNullOrWhiteSpace(filter.Destination))
+            assignQuery = assignQuery.Where(a => a.Shipment.DestinationCity.Contains(filter.Destination));
+
+        var shipmentCounts = await assignQuery
+            .GroupBy(a => a.VendorId!.Value)
+            .Select(g => new
+            {
+                VendorId = g.Key,
+                ShipmentsCount = g.Count(),
+                LateDeliveries = g.Count(a => a.Shipment.Status == ShipmentStatus.Delayed || a.Shipment.Status == ShipmentStatus.Exception)
+            })
+            .ToDictionaryAsync(x => x.VendorId, ct);
+
+        var expenseQuery = ApplyExpenseFilters(_db.Expenses.Where(e => e.VendorId != null), filter);
+        var vendorCosts = await expenseQuery
+            .GroupBy(e => e.VendorId!.Value)
+            .Select(g => new { VendorId = g.Key, TotalCost = Math.Round((decimal)g.Sum(x => (double)x.Amount), 2) })
+            .ToDictionaryAsync(x => x.VendorId, x => x.TotalCost, ct);
+
+        var vendors = await vendorQuery.Select(v => new { v.Id, v.VendorCode, v.Name, v.PerformanceScore }).ToListAsync(ct);
 
         return vendors.Select(v =>
         {
-            var vAssign = assignments.Where(a => a.VendorId == v.Id).ToList();
-            var totalShipments = vAssign.Count;
-            var lateOrException = vAssign.Count(a => a.Shipment.Status is ShipmentStatus.Delayed or ShipmentStatus.Exception);
-            var cost = expenses.Where(e => e.VendorId == v.Id).Sum(e => e.Amount);
-
+            shipmentCounts.TryGetValue(v.Id, out var counts);
+            vendorCosts.TryGetValue(v.Id, out var cost);
             return new
             {
                 v.Id,
                 v.VendorCode,
                 v.Name,
-                ShipmentsCount = totalShipments,
-                LateDeliveries = lateOrException,
+                ShipmentsCount = counts?.ShipmentsCount ?? 0,
+                LateDeliveries = counts?.LateDeliveries ?? 0,
                 TotalCost = cost,
                 v.PerformanceScore
             };
@@ -201,13 +212,24 @@ public class BiReportingService
     {
         var list = await ApplyShipmentFilters(_db.Shipments.Include(s => s.Customer), filter)
             .OrderByDescending(s => s.CreatedAt)
+            .Select(s => new
+            {
+                s.TrackingNumber,
+                Customer = s.Customer.CompanyName,
+                s.OriginCity,
+                s.DestinationCity,
+                s.WeightKg,
+                s.Status,
+                s.ExternalCarrierName,
+                s.CreatedAt
+            })
             .ToListAsync(ct);
 
         var sb = new StringBuilder();
         sb.AppendLine("TrackingNumber,Customer,Origin,Destination,WeightKg,Status,ExternalCarrier,CreatedAt");
         foreach (var s in list)
         {
-            sb.AppendLine($"\"{s.TrackingNumber}\",\"{s.Customer.CompanyName}\",\"{s.OriginCity}\",\"{s.DestinationCity}\",{s.WeightKg},\"{s.Status}\",\"{s.ExternalCarrierName ?? "Internal Fleet"}\",\"{s.CreatedAt:yyyy-MM-dd}\"");
+            sb.AppendLine($"\"{s.TrackingNumber}\",\"{s.Customer}\",\"{s.OriginCity}\",\"{s.DestinationCity}\",{s.WeightKg},\"{s.Status}\",\"{s.ExternalCarrierName ?? "Internal Fleet"}\",\"{s.CreatedAt:yyyy-MM-dd}\"");
         }
         return sb.ToString();
     }
@@ -223,6 +245,35 @@ public class BiReportingService
             query = query.Where(s => s.DestinationCity.Contains(filter.Destination));
         if (filter.VendorId.HasValue)
             query = query.Where(s => s.Assignments.Any(a => a.VendorId == filter.VendorId.Value));
+        return query;
+    }
+
+    private static IQueryable<Domain.Entities.CustomerInvoice> ApplyInvoiceFilters(
+        IQueryable<Domain.Entities.CustomerInvoice> query, DashboardFilter filter)
+    {
+        query = query.Where(i => i.Status != InvoiceStatus.Cancelled);
+        if (filter.FromDate.HasValue) query = query.Where(i => i.IssuedDate >= filter.FromDate.Value);
+        if (filter.ToDate.HasValue) query = query.Where(i => i.IssuedDate <= filter.ToDate.Value);
+        if (filter.CustomerId.HasValue) query = query.Where(i => i.CustomerId == filter.CustomerId.Value);
+        if (filter.Status.HasValue) query = query.Where(i => i.Shipment.Status == filter.Status.Value);
+        if (!string.IsNullOrWhiteSpace(filter.Destination))
+            query = query.Where(i => i.Shipment.DestinationCity.Contains(filter.Destination));
+        if (filter.VendorId.HasValue)
+            query = query.Where(i => i.Shipment.Assignments.Any(a => a.VendorId == filter.VendorId.Value));
+        return query;
+    }
+
+    private static IQueryable<Domain.Entities.Expense> ApplyExpenseFilters(
+        IQueryable<Domain.Entities.Expense> query, DashboardFilter filter)
+    {
+        if (filter.FromDate.HasValue) query = query.Where(e => e.ExpenseDate >= filter.FromDate.Value);
+        if (filter.ToDate.HasValue) query = query.Where(e => e.ExpenseDate <= filter.ToDate.Value);
+        if (filter.DepartmentId.HasValue) query = query.Where(e => e.DepartmentId == filter.DepartmentId.Value);
+        if (filter.VendorId.HasValue) query = query.Where(e => e.VendorId == filter.VendorId.Value);
+        if (filter.CustomerId.HasValue) query = query.Where(e => e.Shipment != null && e.Shipment.CustomerId == filter.CustomerId.Value);
+        if (filter.Status.HasValue) query = query.Where(e => e.Shipment != null && e.Shipment.Status == filter.Status.Value);
+        if (!string.IsNullOrWhiteSpace(filter.Destination))
+            query = query.Where(e => e.Shipment != null && e.Shipment.DestinationCity.Contains(filter.Destination));
         return query;
     }
 }

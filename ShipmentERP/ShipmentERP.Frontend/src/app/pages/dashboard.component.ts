@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { ErpApiService } from '../core/erp-api.service';
+import { AuthService } from '../core/auth.service';
 
 @Component({
   selector: 'app-dashboard',
@@ -12,7 +13,7 @@ import { ErpApiService } from '../core/erp-api.service';
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
       <h2>Management & BI Dashboards</h2>
       <div class="no-print" style="display:flex;gap:8px;">
-        <button class="btn btn-outline" (click)="exportCsv()">Export CSV</button>
+        <button *ngIf="canViewOps" class="btn btn-outline" (click)="exportCsv()">Export CSV</button>
         <button class="btn btn-outline" (click)="printPdf()">Print / PDF</button>
       </div>
     </div>
@@ -35,10 +36,10 @@ import { ErpApiService } from '../core/erp-api.service';
     </div>
 
     <div class="tabs no-print">
-      <button class="tab-btn" [class.active]="activeTab === 'executive'" (click)="activeTab = 'executive'">Executive</button>
-      <button class="tab-btn" [class.active]="activeTab === 'operations'" (click)="activeTab = 'operations'">Operations</button>
-      <button class="tab-btn" [class.active]="activeTab === 'finance'" (click)="activeTab = 'finance'">Finance</button>
-      <button class="tab-btn" [class.active]="activeTab === 'vendors'" (click)="activeTab = 'vendors'">Vendors</button>
+      <button *ngIf="canViewExec" class="tab-btn" [class.active]="activeTab === 'executive'" (click)="activeTab = 'executive'">Executive</button>
+      <button *ngIf="canViewOps" class="tab-btn" [class.active]="activeTab === 'operations'" (click)="activeTab = 'operations'">Operations</button>
+      <button *ngIf="canViewFinance" class="tab-btn" [class.active]="activeTab === 'finance'" (click)="activeTab = 'finance'">Finance</button>
+      <button *ngIf="canViewVendors" class="tab-btn" [class.active]="activeTab === 'vendors'" (click)="activeTab = 'vendors'">Vendors</button>
     </div>
 
     <div *ngIf="activeTab === 'executive' && exec">
@@ -149,18 +150,29 @@ export class DashboardComponent implements OnInit {
   vendors: any[] = [];
   maxStatusCount = 1;
 
-  constructor(private api: ErpApiService, private router: Router) {}
+  canViewExec = false;
+  canViewOps = false;
+  canViewFinance = false;
+  canViewVendors = false;
+
+  constructor(private api: ErpApiService, private auth: AuthService, private router: Router) {
+    this.canViewExec = this.auth.hasRole('Manager');
+    this.canViewOps = this.auth.hasRole('Manager', 'OperationsCoordinator');
+    this.canViewFinance = this.auth.hasRole('Manager', 'FinanceAccountant');
+    this.canViewVendors = this.auth.hasRole('Manager', 'ProcurementOfficer');
+    this.activeTab = this.canViewExec ? 'executive' : this.canViewOps ? 'operations' : this.canViewFinance ? 'finance' : 'vendors';
+  }
 
   ngOnInit() { this.loadAll(); }
 
   loadAll() {
-    this.api.getExecutiveReport(this.filters).subscribe(d => this.exec = d);
-    this.api.getOperationsReport(this.filters).subscribe(d => {
+    if (this.canViewExec) this.api.getExecutiveReport(this.filters).subscribe(d => this.exec = d);
+    if (this.canViewOps) this.api.getOperationsReport(this.filters).subscribe(d => {
       this.ops = d;
       this.maxStatusCount = Math.max(1, ...(d.shipmentsByStatus?.map((x: any) => x.count) || [1]));
     });
-    this.api.getFinanceReport().subscribe(d => this.fin = d);
-    this.api.getVendorReport().subscribe(d => this.vendors = d);
+    if (this.canViewFinance) this.api.getFinanceReport(this.filters).subscribe(d => this.fin = d);
+    if (this.canViewVendors) this.api.getVendorReport(this.filters).subscribe(d => this.vendors = d);
   }
 
   drillToShipments(status?: string) {

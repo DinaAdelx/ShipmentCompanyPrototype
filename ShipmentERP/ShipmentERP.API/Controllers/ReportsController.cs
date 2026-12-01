@@ -1,8 +1,8 @@
 using System.Text;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using ShipmentERP.Application.Common;
 using ShipmentERP.Application.Reporting;
-using ShipmentERP.Domain.Enums;
 
 namespace ShipmentERP.API.Controllers;
 
@@ -12,45 +12,47 @@ namespace ShipmentERP.API.Controllers;
 public class ReportsController : ControllerBase
 {
     private readonly BiReportingService _bi;
-    public ReportsController(BiReportingService bi) => _bi = bi;
+    private readonly ICurrentUserService _currentUser;
+
+    public ReportsController(BiReportingService bi, ICurrentUserService currentUser)
+    {
+        _bi = bi;
+        _currentUser = currentUser;
+    }
+
+    private DashboardFilter ScopeFilter(DashboardFilter filter)
+    {
+        // Non-Admin/Manager/Finance users cannot override departmentId to query another department's expenses
+        if (_currentUser.Role is not ("Admin" or "Manager" or "FinanceAccountant"))
+            return filter with { DepartmentId = _currentUser.DepartmentId };
+        return filter;
+    }
 
     [HttpGet("executive")]
-    public async Task<IActionResult> Executive(
-        [FromQuery] DateTime? fromDate,
-        [FromQuery] DateTime? toDate,
-        [FromQuery] int? customerId,
-        [FromQuery] int? vendorId,
-        [FromQuery] ShipmentStatus? status,
-        [FromQuery] string? destination,
-        CancellationToken ct) =>
-        Ok(await _bi.GetExecutiveDashboardAsync(new DashboardFilter(fromDate, toDate, customerId, vendorId, status, destination), ct));
+    [Authorize(Policy = "ExecutiveDashboardAccess")]
+    public async Task<IActionResult> Executive([FromQuery] DashboardFilter filter, CancellationToken ct) =>
+        Ok(await _bi.GetExecutiveDashboardAsync(ScopeFilter(filter), ct));
 
     [HttpGet("operations")]
-    public async Task<IActionResult> Operations(
-        [FromQuery] DateTime? fromDate,
-        [FromQuery] DateTime? toDate,
-        [FromQuery] int? customerId,
-        [FromQuery] int? vendorId,
-        [FromQuery] ShipmentStatus? status,
-        [FromQuery] string? destination,
-        CancellationToken ct) =>
-        Ok(await _bi.GetOperationsDashboardAsync(new DashboardFilter(fromDate, toDate, customerId, vendorId, status, destination), ct));
+    [Authorize(Policy = "OperationsDashboardAccess")]
+    public async Task<IActionResult> Operations([FromQuery] DashboardFilter filter, CancellationToken ct) =>
+        Ok(await _bi.GetOperationsDashboardAsync(ScopeFilter(filter), ct));
 
     [HttpGet("finance")]
-    public async Task<IActionResult> Finance(CancellationToken ct) => Ok(await _bi.GetFinanceDashboardAsync(ct));
+    [Authorize(Policy = "FinanceDashboardAccess")]
+    public async Task<IActionResult> Finance([FromQuery] DashboardFilter filter, CancellationToken ct) =>
+        Ok(await _bi.GetFinanceDashboardAsync(ScopeFilter(filter), ct));
 
     [HttpGet("vendors")]
-    public async Task<IActionResult> Vendors(CancellationToken ct) => Ok(await _bi.GetVendorDashboardAsync(ct));
+    [Authorize(Policy = "VendorDashboardAccess")]
+    public async Task<IActionResult> Vendors([FromQuery] DashboardFilter filter, CancellationToken ct) =>
+        Ok(await _bi.GetVendorDashboardAsync(ScopeFilter(filter), ct));
 
     [HttpGet("export/shipments.csv")]
-    public async Task<IActionResult> ExportShipmentsCsv(
-        [FromQuery] DateTime? fromDate,
-        [FromQuery] DateTime? toDate,
-        [FromQuery] ShipmentStatus? status,
-        [FromQuery] string? destination,
-        CancellationToken ct)
+    [Authorize(Policy = "OperationsDashboardAccess")]
+    public async Task<IActionResult> ExportShipmentsCsv([FromQuery] DashboardFilter filter, CancellationToken ct)
     {
-        var csv = await _bi.ExportShipmentsCsvAsync(new DashboardFilter(fromDate, toDate, null, null, status, destination), ct);
+        var csv = await _bi.ExportShipmentsCsvAsync(ScopeFilter(filter), ct);
         return File(Encoding.UTF8.GetBytes(csv), "text/csv", $"shipments-report-{DateTime.UtcNow:yyyyMMdd}.csv");
     }
 }

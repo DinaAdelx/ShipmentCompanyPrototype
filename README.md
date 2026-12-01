@@ -1,75 +1,65 @@
 # GlobalTrans ShipmentERP Prototype
 
-An integrated **Enterprise Resource Planning (ERP)** prototype for a shipment and logistics company (**GlobalTrans Logistics Corp.**), built with **.NET 8 (Clean Architecture Modular Monolith)**, **Entity Framework Core / SQL Server LocalDB**, and **Angular 18**.
-
-Rather than isolated CRUD screens, the system connects **Management, Sales & CRM, Operations, Warehouse & Inventory, Procurement, Finance, Human Resources, Vendors, and Administration** through shared master data, configurable approval workflows, automated audit logging, real-time notifications, and aggregated Business Intelligence (BI) dashboards.
+An integrated **Enterprise Resource Planning (ERP)** prototype for a shipment and logistics company (**GlobalTrans Logistics Corp.**), built with **.NET 8 (`net8.0`)**, **Entity Framework Core / SQL Server LocalDB**, and **Angular 18** served directly from the .NET 8 API (`wwwroot`).
 
 ---
 
-## Technology Stack
-- **Backend:** .NET 8 Web API, Clean Architecture (`Domain`, `Application`, `Infrastructure`, `API`), Entity Framework Core 8, SQL Server LocalDB, JWT Bearer Authentication, SignalR, Swagger/OpenAPI
-- **Frontend:** Angular 18 (Standalone Components, Signals, HttpClient Interceptor)
-- **Testing:** xUnit, FluentAssertions, `WebApplicationFactory<Program>` with SQLite in-memory database
+## Single-Process Quick Start
+
+### Prerequisites
+- [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0) (`8.0.x`)
+- SQL Server or SQL Server LocalDB (`(localdb)\mssqllocaldb`)
+- [Node.js](https://nodejs.org/) (v20+) & npm *(only needed if rebuilding the Angular source)*
+
+### Run the Application (One Command)
+```powershell
+cd ShipmentERP
+dotnet run --project ShipmentERP.API
+```
+- Open **`http://localhost:5130`** in your browser — the .NET 8 API serves the compiled Angular frontend from `wwwroot` with SPA route fallback, alongside `/api/*` endpoints and `/swagger`.
+- On first startup, EF Core automatically applies SQL Server migrations and seeds all departments, roles, demo users, customers, vendors, warehouses, inventory, and sample shipments.
+
+### Rebuilding the Angular Frontend (Optional)
+```powershell
+cd ShipmentERP/ShipmentERP.Frontend
+npm install
+npm run build   # Outputs directly to ShipmentERP.API/wwwroot
+```
 
 ---
 
 ## Project Structure
 
-```
+```text
 ShipmentCompanyPrototype/
-├── ShipmentERP/                        # .NET 8 Clean Architecture Solution
+├── ShipmentERP/                        # Single Top-Level .NET 8 Solution Folder
+│   ├── ShipmentERP.slnx
 │   ├── ShipmentERP.Domain/             # Entities (29+), Enums, ValueObjects, BusinessRules
 │   ├── ShipmentERP.Application/        # Cross-department workflows, Approvals, BI Reporting
 │   ├── ShipmentERP.Infrastructure/     # EF Core DbContext, Migrations, SeedData, Adapters
-│   ├── ShipmentERP.API/                # Controllers, JWT Auth, SignalR Hub, Middleware
-│   └── ShipmentERP.Tests/              # Unit & End-to-End Acceptance Tests (ERP-01..ERP-15)
-├── ShipmentERP.Frontend/               # Angular 18 SPA (All 9 Department Modules + BI)
-├── docs/                               # 12 Research, Architecture, ERD, BI & Testing Docs + Walkthrough
+│   ├── ShipmentERP.API/                # Controllers, JWT Auth, SignalR Hub, Static Hosting
+│   │   └── wwwroot/                    # Compiled Angular SPA served by .NET 8 API
+│   ├── ShipmentERP.Frontend/           # Angular 18 Source (9 Department Modules + BI)
+│   └── ShipmentERP.Tests/              # Unit, BI & End-to-End Tests (ERP-01..ERP-15)
+├── docs/                               # 12 Required Docs + Full Walkthrough
 ├── ShipmentERP.postman_collection.json # Postman API Testing Collection
 └── README.md
 ```
 
 ---
 
-## Quick Start
-
-### Prerequisites
-- [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0) (`8.0.x`)
-- SQL Server or SQL Server LocalDB (`(localdb)\mssqllocaldb`)
-- [Node.js](https://nodejs.org/) (v20+) & npm
-
-### 1. Start the Backend API
-```powershell
-cd ShipmentERP
-dotnet run --project ShipmentERP.API
-```
-- The API starts on **`http://localhost:5130`** (Swagger UI at `http://localhost:5130/swagger`).
-- On first startup, EF Core automatically applies SQL Server migrations and runs `SeedData.InitializeAsync` to populate departments, roles, users, customers, vendors, warehouses, inventory, and sample shipments.
-
-### 2. Start the Angular Frontend
-```powershell
-cd ShipmentERP.Frontend
-npm install
-npx ng serve --port 4200
-```
-*(If port `4200` is already in use, run `npx ng serve --port 4205` — the backend CORS policy allows any `localhost` port.)*
-
-Open **`http://localhost:4200`** (or `4205`) in your browser.
-
----
-
-## Demo Accounts
-All seeded users share the password **`Password123!`** (quick-login buttons are also available on the Login screen):
+## Demo Accounts (Local/Demo Only)
+All seeded users share the password **`Password123!`** (quick-login buttons are on the Login screen):
 
 | Username | Role | Department | Access Scope |
 | :--- | :--- | :--- | :--- |
 | `admin` | `Admin` | Administration | Full access to all modules, users, policies & audit logs |
 | `manager` | `Manager` | Management | BI Dashboards, Approval decisions, cross-dept oversight |
-| `sales` | `SalesRep` | Sales & CRM | Customers, Quotations, Sales Orders, BI Dashboards |
+| `sales` | `SalesRep` | Sales & CRM | Customers, Contacts, Quotations, Sales Orders, BI |
 | `ops` | `OperationsCoordinator` | Operations | Shipments, Warehouse Check, Driver/Carrier Assignment, Tracking |
 | `warehouse` | `WarehouseStaff` | Warehouse | Warehouses, Inventory Items & Movements |
-| `procurement` | `ProcurementOfficer` | Procurement | Vendors, Purchase Requests, Purchase Orders |
-| `finance` | `FinanceAccountant` | Finance | Customer Invoices, Payments, Expenses, Profitability |
+| `procurement` | `ProcurementOfficer` | Procurement | Vendors, Contracts, PRs, POs, Vendor Invoices |
+| `finance` | `FinanceAccountant` | Finance | Customer Invoices, Vendor Payables, Payments, Expenses, P&L |
 | `hr` | `HROfficer` | Human Resources | Employees, Drivers, Attendance |
 
 ---
@@ -79,12 +69,12 @@ All seeded users share the password **`Password123!`** (quick-login buttons are 
 cd ShipmentERP
 dotnet test
 ```
-All **10 automated tests** (domain unit tests + end-to-end tests covering `ERP-01` through `ERP-15`) run against an isolated SQLite in-memory database.
+All **11 automated tests** (domain unit tests, BI consistency tests, and `ERP-01`..`ERP-15` acceptance tests) pass.
 
 ---
 
 ## Documentation Index
-- [Application Walkthrough](docs/Walkthrough.md) — Step-by-step guide through the full end-to-end ERP lifecycle
+- [Application Walkthrough](docs/Walkthrough.md)
 - [Introduction to ERP](docs/Introduction_to_ERP.md)
 - [ERP Products Research](docs/ERP_Products_Research.md)
 - [ERP Products Comparison Matrix](docs/ERP_Products_Comparison_Matrix.md)

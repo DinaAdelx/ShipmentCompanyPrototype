@@ -23,6 +23,14 @@ public class FinanceController : ControllerBase
     public async Task<IActionResult> RecordPayment([FromBody] RecordCustomerPaymentRequest req, CancellationToken ct) =>
         Ok(await _finance.RecordCustomerPaymentAsync(req, ct));
 
+    [HttpGet("vendor-invoices")]
+    public async Task<IActionResult> GetVendorInvoices(CancellationToken ct) =>
+        Ok(await _finance.GetVendorInvoicesAsync(ct));
+
+    [HttpPost("vendor-payments")]
+    public async Task<IActionResult> RecordVendorPayment([FromBody] RecordVendorPaymentRequest req, CancellationToken ct) =>
+        Ok(await _finance.RecordVendorPaymentAsync(req, ct));
+
     [HttpGet("expenses")]
     public async Task<IActionResult> GetExpenses(CancellationToken ct) => Ok(await _finance.GetExpensesAsync(ct));
 

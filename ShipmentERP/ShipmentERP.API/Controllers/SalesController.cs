@@ -19,6 +19,10 @@ public class SalesController : ControllerBase
     public async Task<IActionResult> CreateCustomer([FromBody] CreateCustomerRequest req, CancellationToken ct) =>
         Ok(await _sales.CreateCustomerAsync(req, ct));
 
+    [HttpPost("customers/{id:int}/communications")]
+    public async Task<IActionResult> LogCommunication(int id, [FromBody] LogCommunicationRequest req, CancellationToken ct) =>
+        Ok(await _sales.LogCommunicationAsync(id, req, ct));
+
     [HttpGet("quotations")]
     public async Task<IActionResult> GetQuotations(CancellationToken ct) => Ok(await _sales.GetQuotationsAsync(ct));
 

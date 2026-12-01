@@ -52,7 +52,7 @@ export class LoginComponent {
   submit() {
     this.error = '';
     this.auth.login(this.username, this.password).subscribe({
-      next: () => this.router.navigate(['/dashboard']),
+      next: () => this.router.navigate([this.auth.getDefaultRoute()]),
       error: (err) => this.error = err.error?.error || 'Login failed'
     });
   }

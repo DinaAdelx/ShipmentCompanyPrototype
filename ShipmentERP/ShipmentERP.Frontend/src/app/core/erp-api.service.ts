@@ -3,7 +3,7 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 
 @Injectable({ providedIn: 'root' })
 export class ErpApiService {
-  readonly baseUrl = 'http://localhost:5130/api';
+  readonly baseUrl = '/api';
 
   constructor(private http: HttpClient) {}
 
@@ -18,13 +18,22 @@ export class ErpApiService {
     Object.entries(filters).forEach(([k, v]) => { if (v !== null && v !== undefined && v !== '') params = params.set(k, v); });
     return this.http.get<any>(`${this.baseUrl}/reports/operations`, { params });
   }
-  getFinanceReport() { return this.http.get<any>(`${this.baseUrl}/reports/finance`); }
-  getVendorReport() { return this.http.get<any[]>(`${this.baseUrl}/reports/vendors`); }
+  getFinanceReport(filters: Record<string, any> = {}) {
+    let params = new HttpParams();
+    Object.entries(filters).forEach(([k, v]) => { if (v !== null && v !== undefined && v !== '') params = params.set(k, v); });
+    return this.http.get<any>(`${this.baseUrl}/reports/finance`, { params });
+  }
+  getVendorReport(filters: Record<string, any> = {}) {
+    let params = new HttpParams();
+    Object.entries(filters).forEach(([k, v]) => { if (v !== null && v !== undefined && v !== '') params = params.set(k, v); });
+    return this.http.get<any[]>(`${this.baseUrl}/reports/vendors`, { params });
+  }
   exportShipmentsCsv() { return this.http.get(`${this.baseUrl}/reports/export/shipments.csv`, { responseType: 'blob' }); }
 
   // Sales & CRM
   getCustomers() { return this.http.get<any[]>(`${this.baseUrl}/sales/customers`); }
   createCustomer(body: any) { return this.http.post<any>(`${this.baseUrl}/sales/customers`, body); }
+  logCommunication(customerId: number, body: any) { return this.http.post<any>(`${this.baseUrl}/sales/customers/${customerId}/communications`, body); }
   getQuotations() { return this.http.get<any[]>(`${this.baseUrl}/sales/quotations`); }
   createQuotation(body: any) { return this.http.post<any>(`${this.baseUrl}/sales/quotations`, body); }
   submitQuotation(id: number) { return this.http.post<any>(`${this.baseUrl}/sales/quotations/${id}/submit`, {}); }
@@ -58,6 +67,10 @@ export class ErpApiService {
   getPurchaseOrders() { return this.http.get<any[]>(`${this.baseUrl}/procurement/purchase-orders`); }
   createPurchaseOrder(body: any) { return this.http.post<any>(`${this.baseUrl}/procurement/purchase-orders`, body); }
   submitPurchaseOrder(id: number) { return this.http.post<any>(`${this.baseUrl}/procurement/purchase-orders/${id}/submit`, {}); }
+  getVendorContracts() { return this.http.get<any[]>(`${this.baseUrl}/procurement/vendor-contracts`); }
+  createVendorContract(body: any) { return this.http.post<any>(`${this.baseUrl}/procurement/vendor-contracts`, body); }
+  getVendorInvoices() { return this.http.get<any[]>(`${this.baseUrl}/procurement/vendor-invoices`); }
+  createVendorInvoice(body: any) { return this.http.post<any>(`${this.baseUrl}/procurement/vendor-invoices`, body); }
 
   // Finance
   getInvoices() { return this.http.get<any[]>(`${this.baseUrl}/finance/invoices`); }
@@ -65,6 +78,8 @@ export class ErpApiService {
     return this.http.post<any>(`${this.baseUrl}/finance/invoices/generate`, { shipmentId, taxRatePercent });
   }
   recordPayment(body: any) { return this.http.post<any>(`${this.baseUrl}/finance/payments`, body); }
+  getFinanceVendorInvoices() { return this.http.get<any[]>(`${this.baseUrl}/finance/vendor-invoices`); }
+  recordVendorPayment(body: any) { return this.http.post<any>(`${this.baseUrl}/finance/vendor-payments`, body); }
   getExpenses() { return this.http.get<any[]>(`${this.baseUrl}/finance/expenses`); }
   recordExpense(body: any) { return this.http.post<any>(`${this.baseUrl}/finance/expenses`, body); }
   getProfitability(shipmentId: number) { return this.http.get<any>(`${this.baseUrl}/finance/profitability/${shipmentId}`); }
@@ -84,6 +99,7 @@ export class ErpApiService {
   getDepartments() { return this.http.get<any[]>(`${this.baseUrl}/admin/departments`); }
   getRoles() { return this.http.get<any[]>(`${this.baseUrl}/admin/roles`); }
   getApprovalPolicies() { return this.http.get<any[]>(`${this.baseUrl}/admin/approval-policies`); }
+  createApprovalPolicy(body: any) { return this.http.post<any>(`${this.baseUrl}/admin/approval-policies`, body); }
   getAuditLogs() { return this.http.get<any[]>(`${this.baseUrl}/admin/audit-logs`); }
   getNotifications() { return this.http.get<any[]>(`${this.baseUrl}/admin/notifications`); }
   markNotificationRead(id: number) { return this.http.post<any>(`${this.baseUrl}/admin/notifications/${id}/read`, {}); }

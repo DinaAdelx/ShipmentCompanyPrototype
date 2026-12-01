@@ -36,4 +36,20 @@ public class ProcurementController : ControllerBase
     [HttpPost("purchase-orders/{id:int}/submit")]
     public async Task<IActionResult> SubmitPurchaseOrder(int id, CancellationToken ct) =>
         Ok(await _procurement.SubmitPurchaseOrderForApprovalAsync(id, ct));
+
+    [HttpGet("vendor-contracts")]
+    public async Task<IActionResult> GetVendorContracts(CancellationToken ct) =>
+        Ok(await _procurement.GetVendorContractsAsync(ct));
+
+    [HttpPost("vendor-contracts")]
+    public async Task<IActionResult> CreateVendorContract([FromBody] CreateVendorContractRequest req, CancellationToken ct) =>
+        Ok(await _procurement.CreateVendorContractAsync(req, ct));
+
+    [HttpGet("vendor-invoices")]
+    public async Task<IActionResult> GetVendorInvoices(CancellationToken ct) =>
+        Ok(await _procurement.GetVendorInvoicesAsync(ct));
+
+    [HttpPost("vendor-invoices")]
+    public async Task<IActionResult> CreateVendorInvoice([FromBody] CreateVendorInvoiceDto req, CancellationToken ct) =>
+        Ok(await _procurement.CreateVendorInvoiceAsync(req, ct));
 }

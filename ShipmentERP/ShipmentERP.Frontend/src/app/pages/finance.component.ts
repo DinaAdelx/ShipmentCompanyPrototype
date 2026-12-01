@@ -39,7 +39,7 @@ import { ErpApiService } from '../core/erp-api.service';
     </div>
 
     <div class="card">
-      <div class="card-title">Customer Invoices</div>
+      <div class="card-title">Customer Invoices (Accounts Receivable)</div>
       <table>
         <thead><tr><th>Invoice #</th><th>Customer</th><th>Shipment</th><th>Total</th><th>Paid</th><th>Balance</th><th>Status</th><th>Action</th></tr></thead>
         <tbody>
@@ -49,6 +49,22 @@ import { ErpApiService } from '../core/erp-api.service';
             <td>\${{ i.balance | number:'1.2-2' }}</td>
             <td><span class="badge" [class.badge-success]="i.status==='Paid'" [class.badge-warning]="i.status!=='Paid'">{{ i.status }}</span></td>
             <td><button *ngIf="i.balance > 0" class="btn btn-sm btn-success" (click)="payFull(i)">Pay Full</button></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Vendor Invoices (Accounts Payable)</div>
+      <table>
+        <thead><tr><th>Invoice #</th><th>Vendor</th><th>PO #</th><th>Amount</th><th>Paid</th><th>Balance</th><th>Status</th><th>Action</th></tr></thead>
+        <tbody>
+          <tr *ngFor="let vi of vendorInvoices">
+            <td>{{ vi.invoiceNumber }}</td><td>{{ vi.vendorName }}</td><td>{{ vi.poNumber }}</td>
+            <td>\${{ vi.amount | number:'1.2-2' }}</td><td>\${{ vi.paidAmount | number:'1.2-2' }}</td>
+            <td>\${{ vi.balance | number:'1.2-2' }}</td>
+            <td><span class="badge" [class.badge-success]="vi.status==='Paid'" [class.badge-warning]="vi.status!=='Paid'">{{ vi.status }}</span></td>
+            <td><button *ngIf="vi.balance > 0" class="btn btn-sm btn-warning" (click)="payVendor(vi)">Pay Vendor</button></td>
           </tr>
         </tbody>
       </table>
@@ -70,6 +86,7 @@ import { ErpApiService } from '../core/erp-api.service';
 })
 export class FinanceComponent implements OnInit {
   invoices: any[] = [];
+  vendorInvoices: any[] = [];
   expenses: any[] = [];
   shipmentId = 1;
   profit: any = null;
@@ -82,6 +99,7 @@ export class FinanceComponent implements OnInit {
 
   load() {
     this.api.getInvoices().subscribe(d => this.invoices = d);
+    this.api.getFinanceVendorInvoices().subscribe(d => this.vendorInvoices = d);
     this.api.getExpenses().subscribe(d => this.expenses = d);
   }
 
@@ -100,6 +118,12 @@ export class FinanceComponent implements OnInit {
   payFull(inv: any) {
     this.api.recordPayment({ customerInvoiceId: inv.id, amount: inv.balance, method: 4, notes: 'Online Gateway settlement' }).subscribe(() => {
       this.msg = `Payment recorded for ${inv.invoiceNumber}.`; this.load();
+    });
+  }
+
+  payVendor(vi: any) {
+    this.api.recordVendorPayment({ vendorInvoiceId: vi.id, amount: vi.balance, method: 0, notes: 'Vendor disbursement' }).subscribe(() => {
+      this.msg = `Vendor payment recorded for ${vi.invoiceNumber}.`; this.load();
     });
   }
 

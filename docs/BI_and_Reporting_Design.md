@@ -3,25 +3,22 @@
 ## Overview
 The BI module (`BiReportingService`) provides management with a consolidated, real-time view of company performance across all four required dashboard categories: **Executive**, **Operations**, **Finance**, and **Vendor**.
 
-## Dashboard Categories & Metrics
-1. **Executive Dashboard (`GET /api/reports/executive`):**
-   - Total Shipments, Shipments in Progress, Delivered Shipments, Delayed/Exception Shipments.
-   - Total Revenue, Total Expenses, Estimated Profit (`Revenue - Expenses`), Outstanding Customer Invoices.
-2. **Operations Dashboard (`GET /api/reports/operations`):**
-   - Shipments grouped by `Status`, Average Delivery Time (hours from `DispatchedAt` to `ActualDeliveryDate`), Delayed Shipments by Carrier, Shipment Volume by Destination, and Warehouse Utilization (`UsedUnits / CapacityUnits * 100`).
-3. **Finance Dashboard (`GET /api/reports/finance`):**
-   - Revenue by Month, Expenses by Month, Net Profit & Loss, Outstanding Receivables, Outstanding Vendor Payables, and Revenue by Customer.
-4. **Vendor Dashboard (`GET /api/reports/vendors`):**
-   - Shipments per Vendor, Late/Exception Deliveries per Vendor, Total Vendor Costs, and Vendor Performance Score.
+## Shared Filter Contract (`DashboardFilter`)
+All four dashboard endpoints (`GET /api/reports/executive`, `operations`, `finance`, `vendors`) and `GET /api/reports/export/shipments.csv` accept the same `DashboardFilter` query model:
+- `fromDate` / `toDate`: Date range applied to shipment creation, invoice issue date, and expense date.
+- `departmentId`: Filters department-scoped costs (`Expenses`). *(Note: Facility-level `WarehouseUtilization` and `CustomerInvoice` totals are company/shipment-wide and ignore `departmentId`.)*
+- `customerId`: Filters shipments, invoices, and shipment-linked expenses by customer.
+- `vendorId`: Filters shipments by assigned vendor, vendor invoices, and vendor expenses.
+- `status`: Filters by `ShipmentStatus` across shipments, shipment-linked invoices, and shipment-linked expenses.
+- `destination`: Filters by destination city substring.
 
-## Filtering, Drill-Down & Export
-- **Filters:** `fromDate`, `toDate`, `customerId`, `vendorId`, `status`, and `destination`.
-- **Drill-Down:** Clicking KPI cards (e.g., Total Shipments or Delayed Shipments) in the Angular Dashboard navigates directly to `/operations` pre-filtered to the underlying shipment records.
-- **Exports:**
-  - **CSV/Excel Export:** `GET /api/reports/export/shipments.csv` streams a filtered CSV file directly from the backend.
-  - **PDF Export:** Dedicated `@media print` CSS rules in `styles.css` format the dashboard cleanly for browser Print-to-PDF.
+## Dashboard Categories & Calculation Definitions
+1. **Executive Dashboard:** `TotalShipments`, `ShipmentsInProgress`, `DeliveredShipments`, `DelayedShipments`, `TotalRevenue` (sum of non-cancelled `CustomerInvoice.SubTotal`), `TotalExpenses` (sum of `Expense.Amount`), `EstimatedProfit` (`TotalRevenue - TotalExpenses`), `OutstandingCustomerInvoices` (sum of `TotalAmount - PaidAmount` for unpaid invoices).
+2. **Operations Dashboard:** `ShipmentsByStatus`, `AverageDeliveryHours`, `DelayedByCarrier`, `VolumeByDestination`, `WarehouseUtilization`.
+3. **Finance Dashboard:** `RevenueByMonth`, `ExpensesByMonth`, `NetProfit`, `OutstandingReceivables`, `OutstandingVendorPayables` (sum of unpaid `VendorInvoice` balances), `RevenueByCustomer`.
+4. **Vendor Dashboard:** `ShipmentsCount`, `LateDeliveries`, `TotalCost`, `PerformanceScore`.
 
-## Data Consistency & Performance
-- **No Fake Hardcoded Numbers:** Every metric is computed directly from the authoritative transactional tables (`Shipments`, `CustomerInvoices`, `VendorInvoices`, `Expenses`, `Warehouses`, `Vendors`).
-- **Server-Side Aggregation:** `BiReportingService` executes filtered LINQ projections and server-side groupings rather than loading full entity graphs into the Angular frontend.
-- **Real-Time Consistency:** Because the system uses a Modular Monolith with a single ACID database, any shipment delivery, expense entry, or invoice generation is immediately reflected in the next BI query.
+## Query Performance, Consistency & Exports
+- **Database-Side Aggregation:** `BiReportingService` uses EF Core `CountAsync`, `SumAsync`, and `GroupBy` projections rather than loading full entity graphs into memory.
+- **Data Consistency:** All dashboard numbers are computed directly from the same ACID transactional tables used by Sales, Operations, Procurement, and Finance—verified by automated test `BI_Dashboard_Filters_And_SourceRecord_Consistency`.
+- **Drill-Down & Exports:** Clicking Executive KPI cards navigates to `/operations` with matching status filters. Exports include CSV/Excel (`GET /api/reports/export/shipments.csv`) and Print/PDF (`@media print` stylesheet).

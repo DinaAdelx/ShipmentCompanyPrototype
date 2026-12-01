@@ -35,7 +35,9 @@ builder.Services.AddCors(options =>
               .AllowCredentials());
 });
 
-var jwtKey = builder.Configuration["Jwt:Key"] ?? "ShipmentERP_SuperSecretDevelopmentKey_ChangeInProd_2026!";
+var jwtKey = builder.Configuration["Jwt:Key"]
+    ?? Environment.GetEnvironmentVariable("JWT_KEY")
+    ?? throw new InvalidOperationException("Jwt:Key is not configured. Set Jwt:Key in appsettings.Development.json, User Secrets, or JWT_KEY environment variable.");
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>
     {
@@ -65,8 +67,20 @@ builder.Services.AddAuthorization(options =>
         c.User.IsInRole("Admin") || c.User.IsInRole("Manager") || c.User.IsInRole("FinanceAccountant")));
     options.AddPolicy("HrAccess", p => p.RequireAssertion(c =>
         c.User.IsInRole("Admin") || c.User.IsInRole("Manager") || c.User.IsInRole("HROfficer")));
+    options.AddPolicy("HrOrOpsDriversAccess", p => p.RequireAssertion(c =>
+        c.User.IsInRole("Admin") || c.User.IsInRole("Manager") || c.User.IsInRole("HROfficer") || c.User.IsInRole("OperationsCoordinator")));
+    options.AddPolicy("ApprovalsViewAccess", p => p.RequireAssertion(c =>
+        c.User.IsInRole("Admin") || c.User.IsInRole("Manager") || c.User.IsInRole("SalesRep") || c.User.IsInRole("ProcurementOfficer")));
     options.AddPolicy("ApprovalAccess", p => p.RequireAssertion(c =>
         c.User.IsInRole("Admin") || c.User.IsInRole("Manager")));
+    options.AddPolicy("ExecutiveDashboardAccess", p => p.RequireAssertion(c =>
+        c.User.IsInRole("Admin") || c.User.IsInRole("Manager")));
+    options.AddPolicy("OperationsDashboardAccess", p => p.RequireAssertion(c =>
+        c.User.IsInRole("Admin") || c.User.IsInRole("Manager") || c.User.IsInRole("OperationsCoordinator")));
+    options.AddPolicy("FinanceDashboardAccess", p => p.RequireAssertion(c =>
+        c.User.IsInRole("Admin") || c.User.IsInRole("Manager") || c.User.IsInRole("FinanceAccountant")));
+    options.AddPolicy("VendorDashboardAccess", p => p.RequireAssertion(c =>
+        c.User.IsInRole("Admin") || c.User.IsInRole("Manager") || c.User.IsInRole("ProcurementOfficer")));
     options.AddPolicy("AdminAccess", p => p.RequireRole("Admin"));
 });
 
@@ -102,11 +116,14 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseCors("AllowFrontend");
+app.UseDefaultFiles();
+app.UseStaticFiles();
 app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();
 app.MapHub<NotificationHub>("/hubs/notifications");
+app.MapFallbackToFile("index.html");
 
 // Apply migrations / ensure DB and seed sample data
 using (var scope = app.Services.CreateScope())

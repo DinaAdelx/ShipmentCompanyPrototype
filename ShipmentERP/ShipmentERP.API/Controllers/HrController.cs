@@ -22,6 +22,6 @@ public class HrController : ControllerBase
         Ok(await _hr.CreateEmployeeAsync(req, ct));
 
     [HttpGet("drivers")]
-    [Authorize(Policy = "OperationsAccess")]
+    [Authorize(Policy = "HrOrOpsDriversAccess")]
     public async Task<IActionResult> GetDrivers(CancellationToken ct) => Ok(await _hr.GetDriversAsync(ct));
 }

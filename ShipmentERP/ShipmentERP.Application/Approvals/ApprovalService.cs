@@ -69,9 +69,13 @@ public class ApprovalService
         return req;
     }
 
-    public async Task<object> GetPendingApprovalsAsync(CancellationToken ct = default) =>
-        await _db.ApprovalRequests
-            .Include(a => a.History)
+    public async Task<object> GetPendingApprovalsAsync(CancellationToken ct = default)
+    {
+        var query = _db.ApprovalRequests.Include(a => a.History).AsQueryable();
+        if (_currentUser.Role is not ("Admin" or "Manager") && _currentUser.DepartmentId.HasValue)
+            query = query.Where(a => a.DepartmentId == _currentUser.DepartmentId.Value);
+
+        return await query
             .OrderByDescending(a => a.CreatedAt)
             .Select(a => new
             {
@@ -86,6 +90,7 @@ public class ApprovalService
                 History = a.History.Select(h => new { h.ActionByName, Decision = h.Decision.ToString(), h.Comments, h.ActionAt })
             })
             .ToListAsync(ct);
+    }
 
     public async Task<ApprovalRequest> DecideAsync(int approvalRequestId, ApprovalDecisionRequest decision, CancellationToken ct = default)
     {

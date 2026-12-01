@@ -14,15 +14,15 @@ import { ErpApiService } from './core/erp-api.service';
         <aside class="sidebar">
           <div class="sidebar-brand">GlobalTrans <span>ERP</span></div>
           <nav class="nav-list">
-            <a routerLink="/dashboard" routerLinkActive="active">BI Dashboards</a>
-            <a routerLink="/sales" routerLinkActive="active">Sales &amp; CRM</a>
-            <a routerLink="/operations" routerLinkActive="active">Operations &amp; Shipments</a>
-            <a routerLink="/warehouse" routerLinkActive="active">Warehouse &amp; Inventory</a>
-            <a routerLink="/procurement" routerLinkActive="active">Procurement</a>
-            <a routerLink="/finance" routerLinkActive="active">Finance &amp; Accounting</a>
-            <a routerLink="/hr" routerLinkActive="active">Human Resources</a>
-            <a routerLink="/vendors" routerLinkActive="active">Vendors &amp; Carriers</a>
-            <a routerLink="/admin" routerLinkActive="active">Admin &amp; Approvals</a>
+            <a *ngIf="auth.hasRole('Manager','OperationsCoordinator','FinanceAccountant','ProcurementOfficer')" routerLink="/dashboard" routerLinkActive="active">BI Dashboards</a>
+            <a *ngIf="auth.hasRole('Manager','SalesRep')" routerLink="/sales" routerLinkActive="active">Sales &amp; CRM</a>
+            <a *ngIf="auth.hasRole('Manager','OperationsCoordinator')" routerLink="/operations" routerLinkActive="active">Operations &amp; Shipments</a>
+            <a *ngIf="auth.hasRole('Manager','OperationsCoordinator','WarehouseStaff')" routerLink="/warehouse" routerLinkActive="active">Warehouse &amp; Inventory</a>
+            <a *ngIf="auth.hasRole('Manager','ProcurementOfficer')" routerLink="/procurement" routerLinkActive="active">Procurement</a>
+            <a *ngIf="auth.hasRole('Manager','FinanceAccountant')" routerLink="/finance" routerLinkActive="active">Finance &amp; Accounting</a>
+            <a *ngIf="auth.hasRole('Manager','HROfficer')" routerLink="/hr" routerLinkActive="active">Human Resources</a>
+            <a *ngIf="auth.hasRole('Manager','ProcurementOfficer')" routerLink="/vendors" routerLinkActive="active">Vendors &amp; Carriers</a>
+            <a *ngIf="auth.hasRole('Manager')" routerLink="/admin" routerLinkActive="active">Admin &amp; Approvals</a>
           </nav>
         </aside>
         <div class="main-area">
@@ -39,7 +39,7 @@ import { ErpApiService } from './core/erp-api.service';
             </div>
           </header>
           <div *ngIf="showNotifs" class="card" style="margin:12px 24px 0 24px;">
-            <div class="card-title">Recent Notifications <button class="btn btn-sm btn-outline" (click)="showNotifs=false">Close</button></div>
+            <div class="card-title">Department Notifications <button class="btn btn-sm btn-outline" (click)="showNotifs=false">Close</button></div>
             <div *ngFor="let n of notifications" style="padding:6px 0;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;">
               <div><strong>{{ n.title }}</strong>: {{ n.message }}</div>
               <button *ngIf="!n.isRead" class="btn btn-sm btn-outline" (click)="markRead(n.id)">Mark Read</button>

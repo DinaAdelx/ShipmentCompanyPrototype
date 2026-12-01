@@ -8,8 +8,10 @@ using ShipmentERP.Domain.Enums;
 namespace ShipmentERP.Application.Procurement;
 
 public record CreateVendorRequest(string Name, VendorType VendorType, string ContactEmail, string ContactPhone, string ServiceRegions, decimal BaseRatePerKg);
+public record CreateVendorContractRequest(int VendorId, string ContractNumber, DateTime StartDate, DateTime EndDate, decimal AgreedRatePerShipment, string SlaTerms);
 public record CreatePurchaseRequestDto(int? ShipmentId, string Description, decimal EstimatedCost, DateTime RequiredByDate);
 public record CreatePurchaseOrderDto(int? PurchaseRequestId, int VendorId, int? ShipmentId, string Description, decimal TotalAmount);
+public record CreateVendorInvoiceDto(int VendorId, int PurchaseOrderId, decimal Amount, DateTime DueDate);
 
 public class ProcurementService
 {
@@ -164,5 +166,80 @@ public class ProcurementService
             po.TotalAmount,
             $"PO for {po.Vendor.Name}: {po.Description}",
             ct);
+    }
+
+    public async Task<object> GetVendorContractsAsync(CancellationToken ct = default) =>
+        await _db.VendorContracts.Include(c => c.Vendor)
+            .OrderByDescending(c => c.StartDate)
+            .Select(c => new
+            {
+                c.Id,
+                c.ContractNumber,
+                VendorName = c.Vendor.Name,
+                c.StartDate,
+                c.EndDate,
+                c.AgreedRatePerShipment,
+                c.SlaTerms,
+                c.IsActive
+            }).ToListAsync(ct);
+
+    public async Task<VendorContract> CreateVendorContractAsync(CreateVendorContractRequest req, CancellationToken ct = default)
+    {
+        var vendor = await _db.Vendors.FindAsync([req.VendorId], ct)
+            ?? throw new DomainException("Vendor not found.", "NOT_FOUND");
+        var contract = new VendorContract
+        {
+            VendorId = req.VendorId,
+            ContractNumber = req.ContractNumber,
+            StartDate = req.StartDate,
+            EndDate = req.EndDate,
+            AgreedRatePerShipment = req.AgreedRatePerShipment,
+            SlaTerms = req.SlaTerms,
+            CreatedBy = _currentUser.Username
+        };
+        _db.VendorContracts.Add(contract);
+        _audit.AddAudit("CreateVendorContract", "VendorContract", req.ContractNumber, $"Contract with {vendor.Name}");
+        await _db.SaveChangesAsync(ct);
+        return contract;
+    }
+
+    public async Task<object> GetVendorInvoicesAsync(CancellationToken ct = default) =>
+        await _db.VendorInvoices.Include(v => v.Vendor).Include(v => v.PurchaseOrder)
+            .OrderByDescending(v => v.InvoiceDate)
+            .Select(v => new
+            {
+                v.Id,
+                v.InvoiceNumber,
+                VendorName = v.Vendor.Name,
+                PoNumber = v.PurchaseOrder.PoNumber,
+                v.Amount,
+                v.PaidAmount,
+                Balance = v.Amount - v.PaidAmount,
+                Status = v.Status.ToString(),
+                v.InvoiceDate,
+                v.DueDate
+            }).ToListAsync(ct);
+
+    public async Task<VendorInvoice> CreateVendorInvoiceAsync(CreateVendorInvoiceDto req, CancellationToken ct = default)
+    {
+        var po = await _db.PurchaseOrders.FindAsync([req.PurchaseOrderId], ct)
+            ?? throw new DomainException("Purchase order not found.", "NOT_FOUND");
+        var count = await _db.VendorInvoices.CountAsync(ct) + 1;
+        var inv = new VendorInvoice
+        {
+            InvoiceNumber = $"VINV-2026-{count:D4}",
+            VendorId = req.VendorId,
+            PurchaseOrderId = req.PurchaseOrderId,
+            Amount = req.Amount,
+            PaidAmount = 0m,
+            InvoiceDate = DateTime.UtcNow,
+            DueDate = req.DueDate,
+            Status = InvoiceStatus.Issued,
+            CreatedBy = _currentUser.Username
+        };
+        _db.VendorInvoices.Add(inv);
+        _audit.AddAudit("CreateVendorInvoice", "VendorInvoice", inv.InvoiceNumber, $"Vendor invoice for PO {po.PoNumber}");
+        await _db.SaveChangesAsync(ct);
+        return inv;
     }
 }

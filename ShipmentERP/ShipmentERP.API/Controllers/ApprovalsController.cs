@@ -13,6 +13,7 @@ public class ApprovalsController : ControllerBase
     public ApprovalsController(ApprovalService approvals) => _approvals = approvals;
 
     [HttpGet]
+    [Authorize(Policy = "ApprovalsViewAccess")]
     public async Task<IActionResult> GetAll(CancellationToken ct) => Ok(await _approvals.GetPendingApprovalsAsync(ct));
 
     [HttpPost("{id:int}/decide")]

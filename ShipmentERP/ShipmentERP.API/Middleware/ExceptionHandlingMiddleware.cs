@@ -20,6 +20,13 @@ public class ExceptionHandlingMiddleware
         {
             await _next(context);
         }
+        catch (UnauthorizedAccessException ex)
+        {
+            _logger.LogWarning("Unauthorized access attempt: {Message}", ex.Message);
+            context.Response.StatusCode = StatusCodes.Status403Forbidden;
+            context.Response.ContentType = "application/json";
+            await context.Response.WriteAsync(JsonSerializer.Serialize(new { error = ex.Message, code = "FORBIDDEN" }));
+        }
         catch (DomainException ex)
         {
             _logger.LogWarning("Domain rule violation ({Code}): {Message}", ex.Code, ex.Message);

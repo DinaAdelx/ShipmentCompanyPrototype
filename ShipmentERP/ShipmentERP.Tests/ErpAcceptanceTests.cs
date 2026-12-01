@@ -21,6 +21,7 @@ public class CustomWebAppFactory : WebApplicationFactory<Program>, IAsyncLifetim
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
+        builder.UseSetting("Jwt:Key", "ShipmentERP_TestSuiteOnly_32CharSecretKey_2026!");
         builder.ConfigureServices(services =>
         {
             services.RemoveAll<DbContextOptions<ShipmentErpDbContext>>();
@@ -335,5 +336,62 @@ public class ErpAcceptanceTests : IClassFixture<CustomWebAppFactory>
         var updated = await assignResp.Content.ReadFromJsonAsync<JsonElement>(JsonOpts);
         updated.GetProperty("externalCarrierName").GetString().Should().Be("UPS Freight (Test Plugin)");
         updated.GetProperty("externalCarrierRef").GetString().Should().StartWith("UPS-");
+    }
+
+    [Fact]
+    public async Task BI_Dashboard_Filters_And_SourceRecord_Consistency()
+    {
+        var managerClient = await CreateAuthenticatedClientAsync("manager");
+
+        var filteredExec = await managerClient.GetFromJsonAsync<JsonElement>("/api/reports/executive?destination=San%20Jose", JsonOpts);
+        filteredExec.GetProperty("totalShipments").GetInt32().Should().Be(1);
+        filteredExec.GetProperty("deliveredShipments").GetInt32().Should().Be(1);
+        filteredExec.GetProperty("totalRevenue").GetDecimal().Should().Be(4800m);
+        filteredExec.GetProperty("totalExpenses").GetDecimal().Should().Be(2200m);
+        filteredExec.GetProperty("estimatedProfit").GetDecimal().Should().Be(2600m);
+
+        var opsFiltered = await managerClient.GetFromJsonAsync<JsonElement>("/api/reports/operations?status=Delivered", JsonOpts);
+        opsFiltered.GetProperty("shipmentsByStatus").GetArrayLength().Should().BeGreaterThanOrEqualTo(1);
+    }
+
+    [Fact]
+    public async Task DepartmentAccessControl_EnforcesStrictRoleAndDataBoundaries()
+    {
+        var salesClient = await CreateAuthenticatedClientAsync("sales");
+        var opsClient = await CreateAuthenticatedClientAsync("ops");
+        var warehouseClient = await CreateAuthenticatedClientAsync("warehouse");
+        var procurementClient = await CreateAuthenticatedClientAsync("procurement");
+        var financeClient = await CreateAuthenticatedClientAsync("finance");
+        var hrClient = await CreateAuthenticatedClientAsync("hr");
+
+        // Reports & Exports must be strictly restricted by role
+        (await warehouseClient.GetAsync("/api/reports/executive")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await warehouseClient.GetAsync("/api/reports/operations")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await warehouseClient.GetAsync("/api/reports/finance")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await warehouseClient.GetAsync("/api/reports/vendors")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await warehouseClient.GetAsync("/api/reports/export/shipments.csv")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        (await salesClient.GetAsync("/api/reports/finance")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await salesClient.GetAsync("/api/reports/executive")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await opsClient.GetAsync("/api/reports/finance")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await financeClient.GetAsync("/api/reports/operations")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await procurementClient.GetAsync("/api/reports/finance")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        // Authorized BI endpoints succeed
+        (await opsClient.GetAsync("/api/reports/operations")).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await financeClient.GetAsync("/api/reports/finance")).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await procurementClient.GetAsync("/api/reports/vendors")).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        // Cross-department endpoints denied
+        (await hrClient.GetAsync("/api/sales/customers")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await hrClient.GetAsync("/api/approvals")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await warehouseClient.GetAsync("/api/approvals")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await procurementClient.GetAsync("/api/hr/employees")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        // Department data isolation: Sales user only sees their own department in /api/admin/departments
+        var salesDepts = await salesClient.GetFromJsonAsync<JsonElement[]>("/api/admin/departments", JsonOpts);
+        salesDepts.Should().NotBeNull();
+        salesDepts!.Should().HaveCount(1);
+        salesDepts![0].GetProperty("code").GetString().Should().Be("SALES");
     }
 }

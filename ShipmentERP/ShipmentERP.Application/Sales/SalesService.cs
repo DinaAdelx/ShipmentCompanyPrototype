@@ -8,6 +8,7 @@ using ShipmentERP.Domain.Enums;
 namespace ShipmentERP.Application.Sales;
 
 public record CreateCustomerRequest(string CompanyName, string TaxId, string Email, string Phone, string BillingAddress, string CreditTerms, decimal CreditLimit, string ContractSummary, string PrimaryContactName, string PrimaryContactEmail);
+public record LogCommunicationRequest(int ContactId, string Note);
 public record CreateQuotationRequest(int CustomerId, string OriginCity, string DestinationCity, string CargoDescription, decimal WeightKg, decimal QuotedAmount, string? Notes);
 public record ConvertQuotationToOrderRequest(DateTime RequestedDeliveryDate);
 
@@ -45,9 +46,21 @@ public class SalesService
                 c.CreditLimit,
                 c.ContractSummary,
                 c.IsActive,
-                Contacts = c.Contacts.Select(ct2 => new { ct2.Id, ct2.FullName, ct2.RoleTitle, ct2.Email, ct2.Phone, ct2.IsPrimary })
+                Contacts = c.Contacts.Select(ct2 => new { ct2.Id, ct2.FullName, ct2.RoleTitle, ct2.Email, ct2.Phone, ct2.IsPrimary, ct2.LastCommunicationNote, ct2.LastContactedAt })
             })
             .ToListAsync(ct);
+
+    public async Task<CustomerContact> LogCommunicationAsync(int customerId, LogCommunicationRequest req, CancellationToken ct = default)
+    {
+        var contact = await _db.CustomerContacts.FirstOrDefaultAsync(c => c.Id == req.ContactId && c.CustomerId == customerId, ct)
+            ?? throw new DomainException("Customer contact not found.", "NOT_FOUND");
+        contact.LastCommunicationNote = req.Note;
+        contact.LastContactedAt = DateTime.UtcNow;
+        contact.UpdatedAt = DateTime.UtcNow;
+        _audit.AddAudit("CustomerCommunication", "CustomerContact", contact.Id.ToString(), $"Logged note for {contact.FullName}: {req.Note}");
+        await _db.SaveChangesAsync(ct);
+        return contact;
+    }
 
     public async Task<Customer> CreateCustomerAsync(CreateCustomerRequest req, CancellationToken ct = default)
     {

@@ -8,6 +8,7 @@ namespace ShipmentERP.Application.Finance;
 
 public record GenerateCustomerInvoiceRequest(int ShipmentId, decimal TaxRatePercent = 8.0m);
 public record RecordCustomerPaymentRequest(int CustomerInvoiceId, decimal Amount, PaymentMethod Method, string Notes);
+public record RecordVendorPaymentRequest(int VendorInvoiceId, decimal Amount, PaymentMethod Method, string Notes);
 public record RecordExpenseRequest(int? ShipmentId, int? VendorId, string Category, string Description, decimal Amount);
 
 public class FinanceService
@@ -126,6 +127,51 @@ public class FinanceService
 
         _db.Payments.Add(payment);
         _audit.AddAudit("RecordPayment", "CustomerInvoice", invoice.InvoiceNumber, $"Received ${req.Amount:N2} ({req.Method})");
+        await _db.SaveChangesAsync(ct);
+        return payment;
+    }
+
+    public async Task<object> GetVendorInvoicesAsync(CancellationToken ct = default) =>
+        await _db.VendorInvoices.Include(v => v.Vendor).Include(v => v.PurchaseOrder)
+            .OrderByDescending(v => v.InvoiceDate)
+            .Select(v => new
+            {
+                v.Id,
+                v.InvoiceNumber,
+                VendorName = v.Vendor.Name,
+                PoNumber = v.PurchaseOrder.PoNumber,
+                v.Amount,
+                v.PaidAmount,
+                Balance = v.Amount - v.PaidAmount,
+                Status = v.Status.ToString(),
+                v.InvoiceDate,
+                v.DueDate
+            }).ToListAsync(ct);
+
+    public async Task<Payment> RecordVendorPaymentAsync(RecordVendorPaymentRequest req, CancellationToken ct = default)
+    {
+        var invoice = await _db.VendorInvoices.FindAsync([req.VendorInvoiceId], ct)
+            ?? throw new DomainException("Vendor invoice not found.", "NOT_FOUND");
+        if (req.Amount <= 0)
+            throw new DomainException("Payment amount must be greater than zero.", "INVALID_AMOUNT");
+
+        invoice.PaidAmount += req.Amount;
+        invoice.Status = invoice.PaidAmount >= invoice.Amount ? InvoiceStatus.Paid : InvoiceStatus.PartiallyPaid;
+
+        var payment = new Payment
+        {
+            PaymentReference = $"PAY-VND-{Guid.NewGuid().ToString("N")[..8].ToUpperInvariant()}",
+            PaymentType = PaymentType.VendorDisbursement,
+            PaymentMethod = req.Method,
+            VendorInvoiceId = invoice.Id,
+            Amount = req.Amount,
+            PaymentDate = DateTime.UtcNow,
+            Notes = req.Notes,
+            CreatedBy = _currentUser.Username
+        };
+
+        _db.Payments.Add(payment);
+        _audit.AddAudit("RecordVendorPayment", "VendorInvoice", invoice.InvoiceNumber, $"Disbursed ${req.Amount:N2} ({req.Method})");
         await _db.SaveChangesAsync(ct);
         return payment;
     }

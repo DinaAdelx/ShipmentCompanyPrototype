@@ -2,9 +2,9 @@
 
 ## Test Strategy
 1. **Domain Unit Tests (`DomainRulesTests.cs`):** Validate `ShipmentLifecycleRules` state transitions, invalid transition rejection, and `Money` value object currency safety.
-2. **End-to-End Integration & Workflow Tests (`ErpAcceptanceTests.cs`):** Executed against the full ASP.NET Core `Program` pipeline using `WebApplicationFactory<Program>` and an isolated SQLite in-memory database with full seeded data, JWT authentication, and department authorization policies.
+2. **End-to-End Integration & Workflow Tests (`ErpAcceptanceTests.cs`):** Executed against the full ASP.NET Core 8 `Program` pipeline using `WebApplicationFactory<Program>` and an isolated SQLite in-memory database with full seeded data, JWT authentication, and department authorization policies.
 
-## Acceptance Criteria Coverage (`ERP-01` – `ERP-15`)
+## Acceptance Criteria Coverage (`ERP-01` – `ERP-15` + BI Consistency)
 
 | ID | Scenario | Automated Test Method | Status |
 | :--- | :--- | :--- | :--- |
@@ -23,7 +23,9 @@
 | **ERP-13** | Vendor delivery is delayed | `ERP13_VendorDeliveryDelayed_VisibleInOperationsAndManagement` | **Passed** |
 | **ERP-14** | Generate management dashboard | `EndToEnd_Workflow_ERP01_To_ERP10_And_ERP14` | **Passed** |
 | **ERP-15** | Add a new shipment provider adapter | `ERP15_AddNewShipmentProviderAdapter_WorksWithoutChangingWorkflow` | **Passed** |
+| **BI-01** | BI filter & source-record consistency | `BI_Dashboard_Filters_And_SourceRecord_Consistency` | **Passed** |
+| **SEC-01** | Strict role & department data-boundary access control | `DepartmentAccessControl_EnforcesStrictRoleAndDataBoundaries` | **Passed** |
 
 ## Latest Automated Test Execution Results
-- **Backend (`dotnet test`):** `Passed! - Failed: 0, Passed: 10, Skipped: 0, Total: 10` (Duration: 16s).
-- **Frontend (`npm run build` / `ng build`):** `Application bundle generation complete` with 0 errors.
+- **Backend (`dotnet test`):** `Passed! - Failed: 0, Passed: 12, Skipped: 0, Total: 12` (Duration: 8s).
+- **Frontend (`npm run build` / `ng build`):** `Application bundle generation complete` into `ShipmentERP.API/wwwroot` with 0 errors.

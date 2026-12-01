@@ -15,7 +15,7 @@ export interface LoginResponse {
 
 @Injectable({ providedIn: 'root' })
 export class AuthService {
-  private readonly apiUrl = 'http://localhost:5130/api';
+  private readonly apiUrl = '/api';
   currentUser = signal<LoginResponse | null>(this.loadUser());
 
   constructor(private http: HttpClient) {}
@@ -49,5 +49,32 @@ export class AuthService {
     const u = this.currentUser();
     if (!u) return false;
     return u.role === 'Admin' || u.permissions.includes(perm);
+  }
+
+  hasRole(...roles: string[]): boolean {
+    const u = this.currentUser();
+    if (!u) return false;
+    return u.role === 'Admin' || roles.includes(u.role);
+  }
+
+  getDefaultRoute(): string {
+    const role = this.currentUser()?.role;
+    switch (role) {
+      case 'Admin':
+      case 'Manager':
+      case 'OperationsCoordinator':
+      case 'FinanceAccountant':
+        return '/dashboard';
+      case 'SalesRep':
+        return '/sales';
+      case 'WarehouseStaff':
+        return '/warehouse';
+      case 'ProcurementOfficer':
+        return '/procurement';
+      case 'HROfficer':
+        return '/hr';
+      default:
+        return '/login';
+    }
   }
 }

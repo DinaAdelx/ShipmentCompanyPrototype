@@ -36,7 +36,9 @@ public class JwtTokenService : IJwtTokenService
 
     public string GenerateToken(User user, IEnumerable<string> permissions)
     {
-        var key = _config["Jwt:Key"] ?? "ShipmentERP_SuperSecretDevelopmentKey_ChangeInProd_2026!";
+        var key = _config["Jwt:Key"]
+            ?? Environment.GetEnvironmentVariable("JWT_KEY")
+            ?? throw new InvalidOperationException("Jwt:Key is not configured.");
         var issuer = _config["Jwt:Issuer"] ?? "ShipmentERP";
         var audience = _config["Jwt:Audience"] ?? "ShipmentERP.Frontend";
 

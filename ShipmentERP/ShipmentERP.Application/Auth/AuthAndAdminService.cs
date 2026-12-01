@@ -17,17 +17,20 @@ public class AuthAndAdminService
     private readonly IApplicationDbContext _db;
     private readonly IPasswordHasher _hasher;
     private readonly IJwtTokenService _jwt;
+    private readonly ICurrentUserService _currentUser;
     private readonly AuditAndNotificationService _audit;
 
     public AuthAndAdminService(
         IApplicationDbContext db,
         IPasswordHasher hasher,
         IJwtTokenService jwt,
+        ICurrentUserService currentUser,
         AuditAndNotificationService audit)
     {
         _db = db;
         _hasher = hasher;
         _jwt = jwt;
+        _currentUser = currentUser;
         _audit = audit;
     }
 
@@ -86,8 +89,14 @@ public class AuthAndAdminService
         return user;
     }
 
-    public async Task<object> GetDepartmentsAsync(CancellationToken ct = default) =>
-        await _db.Departments.Select(d => new { d.Id, d.Code, d.Name, d.Description, d.IsActive }).ToListAsync(ct);
+    public async Task<object> GetDepartmentsAsync(CancellationToken ct = default)
+    {
+        var query = _db.Departments.AsQueryable();
+        if (_currentUser.Role is not ("Admin" or "Manager" or "HROfficer") && _currentUser.DepartmentId.HasValue)
+            query = query.Where(d => d.Id == _currentUser.DepartmentId.Value);
+
+        return await query.Select(d => new { d.Id, d.Code, d.Name, d.Description, d.IsActive }).ToListAsync(ct);
+    }
 
     public async Task<Department> CreateDepartmentAsync(CreateDepartmentRequest req, CancellationToken ct = default)
     {
@@ -137,10 +146,16 @@ public class AuthAndAdminService
     public async Task MarkNotificationReadAsync(int id, CancellationToken ct = default)
     {
         var n = await _db.Notifications.FindAsync([id], ct);
-        if (n != null)
+        if (n == null) return;
+
+        if (_currentUser.Role is not ("Admin" or "Manager")
+            && n.TargetDepartmentId.HasValue
+            && n.TargetDepartmentId != _currentUser.DepartmentId)
         {
-            n.IsRead = true;
-            await _db.SaveChangesAsync(ct);
+            throw new UnauthorizedAccessException("Cannot modify another department's notification.");
         }
+
+        n.IsRead = true;
+        await _db.SaveChangesAsync(ct);
     }
 }

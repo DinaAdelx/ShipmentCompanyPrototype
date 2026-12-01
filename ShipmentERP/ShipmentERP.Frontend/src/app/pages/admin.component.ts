@@ -1,11 +1,12 @@
 import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
 import { ErpApiService } from '../core/erp-api.service';
 
 @Component({
   selector: 'app-admin',
   standalone: true,
-  imports: [CommonModule],
+  imports: [CommonModule, FormsModule],
   template: `
     <h2>Administration, Approvals & Audit Logs</h2>
     <div *ngIf="msg" class="alert-success">{{ msg }}</div>
@@ -41,6 +42,12 @@ import { ErpApiService } from '../core/erp-api.service';
       </div>
       <div class="card">
         <div class="card-title">Approval Policies</div>
+        <div class="form-row">
+          <select [(ngModel)]="newPolicy.entityType"><option [value]="0">Quotation</option><option [value]="2">PurchaseOrder</option></select>
+          <select [(ngModel)]="newPolicy.departmentId"><option *ngFor="let d of departments" [value]="d.id">{{ d.name }}</option></select>
+          <input type="number" [(ngModel)]="newPolicy.minAmountThreshold" placeholder="Min Threshold ($)" />
+          <button class="btn btn-sm" (click)="createPolicy()">Add Policy</button>
+        </div>
         <table>
           <thead><tr><th>Entity</th><th>Department</th><th>Required Role</th><th>Min Amount</th></tr></thead>
           <tbody>
@@ -70,6 +77,7 @@ export class AdminComponent implements OnInit {
   policies: any[] = [];
   logs: any[] = [];
   msg = '';
+  newPolicy: any = { entityType: 0, departmentId: 2, requiredRoleId: 2, minAmountThreshold: 5000 };
 
   constructor(private api: ErpApiService) {}
   ngOnInit() { this.load(); }
@@ -79,6 +87,15 @@ export class AdminComponent implements OnInit {
     this.api.getDepartments().subscribe(d => this.departments = d);
     this.api.getApprovalPolicies().subscribe({ next: d => this.policies = d, error: () => {} });
     this.api.getAuditLogs().subscribe({ next: d => this.logs = d, error: () => {} });
+  }
+
+  createPolicy() {
+    this.api.createApprovalPolicy({
+      entityType: +this.newPolicy.entityType,
+      departmentId: +this.newPolicy.departmentId,
+      requiredRoleId: +this.newPolicy.requiredRoleId,
+      minAmountThreshold: +this.newPolicy.minAmountThreshold
+    }).subscribe(() => { this.msg = 'Approval policy added.'; this.load(); });
   }
 
   decide(id: number, approved: boolean) {
