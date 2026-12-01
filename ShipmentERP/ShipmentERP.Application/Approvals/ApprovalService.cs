@@ -100,6 +100,9 @@ public class ApprovalService
         if (req.Status != ApprovalStatus.Pending)
             throw new DomainException("Approval request has already been decided.", "ALREADY_DECIDED");
 
+        if (decision.Approved && req.RequestedByUserId == _currentUser.UserId && _currentUser.Role != "Admin")
+            throw new DomainException("Requesters cannot approve their own requests.", "SELF_APPROVAL_NOT_ALLOWED");
+
         var newStatus = decision.Approved ? ApprovalStatus.Approved : ApprovalStatus.Rejected;
         req.Status = newStatus;
         req.UpdatedAt = DateTime.UtcNow;

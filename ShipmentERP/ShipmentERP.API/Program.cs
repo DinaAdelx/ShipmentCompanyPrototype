@@ -52,6 +52,19 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             ValidAudience = builder.Configuration["Jwt:Audience"] ?? "ShipmentERP.Frontend",
             IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtKey))
         };
+        options.Events = new JwtBearerEvents
+        {
+            OnMessageReceived = context =>
+            {
+                var accessToken = context.Request.Query["access_token"];
+                var path = context.HttpContext.Request.Path;
+                if (!string.IsNullOrEmpty(accessToken) && path.StartsWithSegments("/hubs"))
+                {
+                    context.Token = accessToken;
+                }
+                return Task.CompletedTask;
+            }
+        };
     });
 
 builder.Services.AddAuthorization(options =>
@@ -60,32 +73,33 @@ builder.Services.AddAuthorization(options =>
         .RequireAuthenticatedUser()
         .Build();
     options.AddPolicy("SalesAccess", p => p.RequireAssertion(c =>
-        c.User.IsInRole("Admin") || c.User.IsInRole("Manager") || c.User.IsInRole("SalesRep")));
+        c.User.IsInRole("Admin") || c.User.HasClaim("permission", "Sales.Manage")));
     options.AddPolicy("OperationsAccess", p => p.RequireAssertion(c =>
-        c.User.IsInRole("Admin") || c.User.IsInRole("Manager") || c.User.IsInRole("OperationsCoordinator")));
+        c.User.IsInRole("Admin") || c.User.HasClaim("permission", "Operations.Manage")));
     options.AddPolicy("WarehouseAccess", p => p.RequireAssertion(c =>
-        c.User.IsInRole("Admin") || c.User.IsInRole("Manager") || c.User.IsInRole("OperationsCoordinator") || c.User.IsInRole("WarehouseStaff")));
+        c.User.IsInRole("Admin") || c.User.HasClaim("permission", "Warehouse.Manage")));
     options.AddPolicy("ProcurementAccess", p => p.RequireAssertion(c =>
-        c.User.IsInRole("Admin") || c.User.IsInRole("Manager") || c.User.IsInRole("ProcurementOfficer")));
+        c.User.IsInRole("Admin") || c.User.HasClaim("permission", "Procurement.Manage")));
     options.AddPolicy("FinanceAccess", p => p.RequireAssertion(c =>
-        c.User.IsInRole("Admin") || c.User.IsInRole("Manager") || c.User.IsInRole("FinanceAccountant")));
+        c.User.IsInRole("Admin") || c.User.HasClaim("permission", "Finance.Manage")));
     options.AddPolicy("HrAccess", p => p.RequireAssertion(c =>
-        c.User.IsInRole("Admin") || c.User.IsInRole("Manager") || c.User.IsInRole("HROfficer")));
+        c.User.IsInRole("Admin") || c.User.HasClaim("permission", "HR.Manage")));
     options.AddPolicy("HrOrOpsDriversAccess", p => p.RequireAssertion(c =>
-        c.User.IsInRole("Admin") || c.User.IsInRole("Manager") || c.User.IsInRole("HROfficer") || c.User.IsInRole("OperationsCoordinator")));
+        c.User.IsInRole("Admin") || c.User.HasClaim("permission", "HR.Manage") || c.User.HasClaim("permission", "Operations.Manage")));
     options.AddPolicy("ApprovalsViewAccess", p => p.RequireAssertion(c =>
-        c.User.IsInRole("Admin") || c.User.IsInRole("Manager") || c.User.IsInRole("SalesRep") || c.User.IsInRole("ProcurementOfficer")));
+        c.User.IsInRole("Admin") || c.User.HasClaim("permission", "Approvals.Decide") || c.User.HasClaim("permission", "Sales.Manage") || c.User.HasClaim("permission", "Procurement.Manage")));
     options.AddPolicy("ApprovalAccess", p => p.RequireAssertion(c =>
-        c.User.IsInRole("Admin") || c.User.IsInRole("Manager")));
+        c.User.IsInRole("Admin") || c.User.HasClaim("permission", "Approvals.Decide")));
     options.AddPolicy("ExecutiveDashboardAccess", p => p.RequireAssertion(c =>
-        c.User.IsInRole("Admin") || c.User.IsInRole("Manager")));
+        c.User.IsInRole("Admin") || (c.User.HasClaim("permission", "Dashboard.View") && c.User.HasClaim("permission", "Approvals.Decide"))));
     options.AddPolicy("OperationsDashboardAccess", p => p.RequireAssertion(c =>
-        c.User.IsInRole("Admin") || c.User.IsInRole("Manager") || c.User.IsInRole("OperationsCoordinator")));
+        c.User.IsInRole("Admin") || c.User.HasClaim("permission", "Operations.Manage")));
     options.AddPolicy("FinanceDashboardAccess", p => p.RequireAssertion(c =>
-        c.User.IsInRole("Admin") || c.User.IsInRole("Manager") || c.User.IsInRole("FinanceAccountant")));
+        c.User.IsInRole("Admin") || c.User.HasClaim("permission", "Finance.Manage")));
     options.AddPolicy("VendorDashboardAccess", p => p.RequireAssertion(c =>
-        c.User.IsInRole("Admin") || c.User.IsInRole("Manager") || c.User.IsInRole("ProcurementOfficer")));
-    options.AddPolicy("AdminAccess", p => p.RequireRole("Admin"));
+        c.User.IsInRole("Admin") || c.User.HasClaim("permission", "Procurement.Manage")));
+    options.AddPolicy("AdminAccess", p => p.RequireAssertion(c =>
+        c.User.IsInRole("Admin") || c.User.HasClaim("permission", "Admin.Manage")));
 });
 
 builder.Services.AddEndpointsApiExplorer();
@@ -142,7 +156,10 @@ using (var scope = app.Services.CreateScope())
     {
         await db.Database.EnsureCreatedAsync();
     }
-    await SeedData.InitializeAsync(db, hasher);
+    if (app.Environment.IsDevelopment() || app.Environment.IsEnvironment("Testing"))
+    {
+        await SeedData.InitializeAsync(db, hasher);
+    }
 }
 
 app.Run();

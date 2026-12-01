@@ -136,21 +136,33 @@ public class AuthAndAdminService
     public async Task<object> GetAuditLogsAsync(int take = 100, CancellationToken ct = default) =>
         await _db.AuditLogs.OrderByDescending(a => a.Timestamp).Take(take).ToListAsync(ct);
 
-    public async Task<object> GetNotificationsAsync(int? departmentId, CancellationToken ct = default) =>
-        await _db.Notifications
-            .Where(n => departmentId == null || n.TargetDepartmentId == null || n.TargetDepartmentId == departmentId)
+    public async Task<object> GetNotificationsAsync(CancellationToken ct = default)
+    {
+        var userId = _currentUser.UserId;
+        var deptId = _currentUser.DepartmentId;
+        var isAdminOrManager = _currentUser.Role is "Admin" or "Manager";
+
+        return await _db.Notifications
+            .Where(n =>
+                (n.TargetUserId != null && n.TargetUserId == userId) ||
+                (n.TargetUserId == null && n.TargetDepartmentId == null) ||
+                (n.TargetUserId == null && (isAdminOrManager || n.TargetDepartmentId == deptId)))
             .OrderByDescending(n => n.CreatedAt)
             .Take(50)
             .ToListAsync(ct);
+    }
 
     public async Task MarkNotificationReadAsync(int id, CancellationToken ct = default)
     {
         var n = await _db.Notifications.FindAsync([id], ct);
         if (n == null) return;
 
-        if (_currentUser.Role is not ("Admin" or "Manager")
-            && n.TargetDepartmentId.HasValue
-            && n.TargetDepartmentId != _currentUser.DepartmentId)
+        if (n.TargetUserId.HasValue && n.TargetUserId != _currentUser.UserId)
+            throw new UnauthorizedAccessException("Cannot modify another user's private notification.");
+
+        if (n.TargetDepartmentId.HasValue
+            && n.TargetDepartmentId != _currentUser.DepartmentId
+            && _currentUser.Role is not ("Admin" or "Manager"))
         {
             throw new UnauthorizedAccessException("Cannot modify another department's notification.");
         }

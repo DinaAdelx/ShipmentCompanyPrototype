@@ -21,6 +21,6 @@ export const routes: Routes = [
   { path: 'finance', component: FinanceComponent, canActivate: [authGuard, roleGuard(['Manager', 'FinanceAccountant'])] },
   { path: 'hr', component: HrComponent, canActivate: [authGuard, roleGuard(['Manager', 'HROfficer'])] },
   { path: 'vendors', component: VendorsComponent, canActivate: [authGuard, roleGuard(['Manager', 'ProcurementOfficer'])] },
-  { path: 'admin', component: AdminComponent, canActivate: [authGuard, roleGuard(['Manager', 'SalesRep', 'ProcurementOfficer'])] },
+  { path: 'admin', component: AdminComponent, canActivate: [authGuard, roleGuard(['Manager'])] },
   { path: '', redirectTo: 'dashboard', pathMatch: 'full' }
 ];

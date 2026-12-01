@@ -5,6 +5,7 @@ using System.Text.Json;
 using FluentAssertions;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.SignalR.Client;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -401,5 +402,143 @@ public class ErpAcceptanceTests : IClassFixture<CustomWebAppFactory>
         (await anonClient.GetAsync("/api/shipments")).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
         (await anonClient.GetAsync("/api/reports/executive")).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
         (await anonClient.GetAsync("/api/admin/departments")).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task SignalR_DepartmentNotifications_AreIsolatedToTargetDepartment()
+    {
+        async Task<string> GetTokenAsync(string username)
+        {
+            var c = _factory.CreateClient();
+            var r = await c.PostAsJsonAsync("/api/auth/login", new { username, password = "Password123!" });
+            r.EnsureSuccessStatusCode();
+            return (await r.Content.ReadFromJsonAsync<JsonElement>(JsonOpts)).GetProperty("token").GetString()!;
+        }
+
+        var managerToken = await GetTokenAsync("manager");
+        var warehouseToken = await GetTokenAsync("warehouse");
+
+        var managerEvents = new List<string>();
+        var warehouseEvents = new List<string>();
+
+        await using var managerHub = new HubConnectionBuilder()
+            .WithUrl("http://localhost/hubs/notifications", o =>
+            {
+                o.AccessTokenProvider = () => Task.FromResult<string?>(managerToken);
+                o.HttpMessageHandlerFactory = _ => _factory.Server.CreateHandler();
+            })
+            .Build();
+
+        await using var warehouseHub = new HubConnectionBuilder()
+            .WithUrl("http://localhost/hubs/notifications", o =>
+            {
+                o.AccessTokenProvider = () => Task.FromResult<string?>(warehouseToken);
+                o.HttpMessageHandlerFactory = _ => _factory.Server.CreateHandler();
+            })
+            .Build();
+
+        managerHub.On<JsonElement>("NotificationReceived", e => managerEvents.Add(e.GetProperty("title").GetString() ?? ""));
+        warehouseHub.On<JsonElement>("NotificationReceived", e => warehouseEvents.Add(e.GetProperty("title").GetString() ?? ""));
+
+        await managerHub.StartAsync();
+        await warehouseHub.StartAsync();
+
+        // Sales submits quotation -> sends ApprovalRequired notification ONLY to Management (MGMT)
+        var salesClient = await CreateAuthenticatedClientAsync("sales");
+        var q = await (await salesClient.PostAsJsonAsync("/api/sales/quotations", new
+        {
+            customerId = 1,
+            originCity = "Newark, NJ",
+            destinationCity = "Atlanta, GA",
+            cargoDescription = "SignalR Isolation Cargo",
+            weightKg = 300m,
+            quotedAmount = 1900m
+        })).Content.ReadFromJsonAsync<JsonElement>(JsonOpts);
+        int qId = q.GetProperty("id").GetInt32();
+        (await salesClient.PostAsync($"/api/sales/quotations/{qId}/submit", null)).EnsureSuccessStatusCode();
+
+        await Task.Delay(300);
+
+        managerEvents.Should().Contain(t => t.Contains("Approval Required"));
+        warehouseEvents.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Notification_TargetUserId_IsIsolatedToTargetUser()
+    {
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ShipmentErpDbContext>();
+        var salesUser = await db.Users.FirstAsync(u => u.Username == "sales");
+        var opsUser = await db.Users.FirstAsync(u => u.Username == "ops");
+
+        var privNotif = new Domain.Entities.Notification
+        {
+            TargetUserId = salesUser.Id,
+            TargetDepartmentId = salesUser.DepartmentId,
+            Title = "Private Sales Bonus Alert",
+            Message = "Confidential to Marcus Chen"
+        };
+        db.Notifications.Add(privNotif);
+        await db.SaveChangesAsync();
+
+        var opsClient = await CreateAuthenticatedClientAsync("ops");
+        var managerClient = await CreateAuthenticatedClientAsync("manager");
+        var salesClient = await CreateAuthenticatedClientAsync("sales");
+
+        // Ops and Manager must NOT see or modify another user's private notification
+        var opsNotifs = await opsClient.GetFromJsonAsync<JsonElement[]>("/api/admin/notifications", JsonOpts);
+        opsNotifs!.Any(n => n.GetProperty("id").GetInt32() == privNotif.Id).Should().BeFalse();
+
+        var mgrNotifs = await managerClient.GetFromJsonAsync<JsonElement[]>("/api/admin/notifications", JsonOpts);
+        mgrNotifs!.Any(n => n.GetProperty("id").GetInt32() == privNotif.Id).Should().BeFalse();
+
+        (await opsClient.PostAsync($"/api/admin/notifications/{privNotif.Id}/read", null)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        // Target user CAN see and mark it read
+        var salesNotifs = await salesClient.GetFromJsonAsync<JsonElement[]>("/api/admin/notifications", JsonOpts);
+        salesNotifs!.Any(n => n.GetProperty("id").GetInt32() == privNotif.Id).Should().BeTrue();
+        (await salesClient.PostAsync($"/api/admin/notifications/{privNotif.Id}/read", null)).StatusCode.Should().Be(HttpStatusCode.NoContent);
+    }
+
+    [Fact]
+    public async Task Warehouse_NegativeOrZeroQuantity_IsRejected()
+    {
+        var whClient = await CreateAuthenticatedClientAsync("warehouse");
+
+        var zeroResp = await whClient.PostAsJsonAsync("/api/warehouse/movements", new
+        {
+            inventoryItemId = 1,
+            movementType = 1,
+            quantity = 0,
+            referenceNumber = "TEST-ZERO",
+            notes = "Invalid zero"
+        });
+        zeroResp.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+
+        var negResp = await whClient.PostAsJsonAsync("/api/warehouse/movements", new
+        {
+            inventoryItemId = 1,
+            movementType = 1,
+            quantity = -5,
+            referenceNumber = "TEST-NEG",
+            notes = "Invalid negative"
+        });
+        negResp.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
+    public async Task Finance_Overpayment_IsRejected()
+    {
+        var financeClient = await CreateAuthenticatedClientAsync("finance");
+
+        // Seeded INV-2026-0001 is already Paid; attempting payment or overpayment must return 400 BadRequest
+        var overpayResp = await financeClient.PostAsJsonAsync("/api/finance/payments", new
+        {
+            customerInvoiceId = 1,
+            amount = 99999m,
+            method = 0,
+            notes = "Overpayment attempt"
+        });
+        overpayResp.StatusCode.Should().Be(HttpStatusCode.BadRequest);
     }
 }

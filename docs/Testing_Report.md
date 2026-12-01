@@ -24,8 +24,12 @@
 | **ERP-14** | Generate management dashboard | `EndToEnd_Workflow_ERP01_To_ERP10_And_ERP14` | **Passed** |
 | **ERP-15** | Add a new shipment provider adapter | `ERP15_AddNewShipmentProviderAdapter_WorksWithoutChangingWorkflow` | **Passed** |
 | **BI-01** | BI filter & source-record consistency | `BI_Dashboard_Filters_And_SourceRecord_Consistency` | **Passed** |
-| **SEC-01** | Strict role & department data-boundary access control | `DepartmentAccessControl_EnforcesStrictRoleAndDataBoundaries` | **Passed** |
+| **SEC-01** | Strict role, 401 & department data-boundary access control | `DepartmentAccessControl_EnforcesStrictRoleAndDataBoundaries` | **Passed** |
+| **SEC-02** | SignalR department-group notification isolation | `SignalR_DepartmentNotifications_AreIsolatedToTargetDepartment` | **Passed** |
+| **SEC-03** | Private `TargetUserId` notification isolation | `Notification_TargetUserId_IsIsolatedToTargetUser` | **Passed** |
+| **DATA-01** | Reject zero/negative inventory movement quantities | `Warehouse_NegativeOrZeroQuantity_IsRejected` | **Passed** |
+| **DATA-02** | Reject invoice overpayments & invalid statuses | `Finance_Overpayment_IsRejected` | **Passed** |
 
 ## Latest Automated Test Execution Results
-- **Backend (`dotnet test`):** `Passed! - Failed: 0, Passed: 12, Skipped: 0, Total: 12` (Duration: 8s).
+- **Backend (`dotnet test -c Release`):** `Passed! - Failed: 0, Passed: 15, Skipped: 0, Total: 15` (Duration: 26s; empty `UnitTest1.cs` removed).
 - **Frontend (`npm run build` / `ng build`):** `Application bundle generation complete` into `ShipmentERP.API/wwwroot` with 0 errors.

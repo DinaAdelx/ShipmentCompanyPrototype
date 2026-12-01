@@ -56,7 +56,7 @@ public class AdminController : ControllerBase
 
     [HttpGet("notifications")]
     public async Task<IActionResult> GetNotifications(CancellationToken ct) =>
-        Ok(await _admin.GetNotificationsAsync(_currentUser.Role == "Admin" || _currentUser.Role == "Manager" ? null : _currentUser.DepartmentId, ct));
+        Ok(await _admin.GetNotificationsAsync(ct));
 
     [HttpPost("notifications/{id:int}/read")]
     public async Task<IActionResult> MarkRead(int id, CancellationToken ct)

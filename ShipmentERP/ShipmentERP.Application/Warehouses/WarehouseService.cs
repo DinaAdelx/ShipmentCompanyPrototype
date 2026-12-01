@@ -56,6 +56,9 @@ public class WarehouseService
 
     public async Task<InventoryItem> CreateInventoryItemAsync(CreateInventoryItemRequest req, CancellationToken ct = default)
     {
+        if (req.QuantityOnHand < 0 || req.ReorderLevel < 0 || req.UnitValue < 0)
+            throw new DomainException("Quantity, reorder level, and unit value cannot be negative.", "INVALID_INVENTORY_VALUES");
+
         var item = new InventoryItem
         {
             WarehouseId = req.WarehouseId,
@@ -75,6 +78,9 @@ public class WarehouseService
 
     public async Task<InventoryMovement> RecordMovementAsync(RecordInventoryMovementRequest req, CancellationToken ct = default)
     {
+        if (req.Quantity <= 0)
+            throw new DomainException("Movement quantity must be greater than zero.", "INVALID_QUANTITY");
+
         var item = await _db.InventoryItems.FindAsync([req.InventoryItemId], ct)
             ?? throw new DomainException("Inventory item not found.", "NOT_FOUND");
 

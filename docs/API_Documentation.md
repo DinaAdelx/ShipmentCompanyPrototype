@@ -1,8 +1,8 @@
 # API Documentation (`ShipmentERP.API`)
 
-Base URL: `http://localhost:5000/api`  
-Swagger UI: `http://localhost:5000/swagger`  
-SignalR Hub: `http://localhost:5000/hubs/notifications`
+Base URL: `http://localhost:5130/api`  
+Swagger UI: `http://localhost:5130/swagger`  
+SignalR Hub: `http://localhost:5130/hubs/notifications`
 
 All endpoints except `/api/auth/login` require `Authorization: Bearer <JWT_TOKEN>`.
 

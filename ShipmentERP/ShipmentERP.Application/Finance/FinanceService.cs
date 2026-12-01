@@ -99,8 +99,14 @@ public class FinanceService
         var invoice = await _db.CustomerInvoices.FindAsync([req.CustomerInvoiceId], ct)
             ?? throw new DomainException("Invoice not found.", "NOT_FOUND");
 
+        if (invoice.Status is InvoiceStatus.Cancelled or InvoiceStatus.Paid)
+            throw new DomainException($"Cannot record payment for an invoice with status '{invoice.Status}'.", "INVALID_INVOICE_STATUS");
+
+        var remainingBalance = invoice.TotalAmount - invoice.PaidAmount;
         if (req.Amount <= 0)
             throw new DomainException("Payment amount must be greater than zero.", "INVALID_AMOUNT");
+        if (req.Amount > remainingBalance)
+            throw new DomainException($"Payment amount ({req.Amount:N2}) exceeds remaining balance ({remainingBalance:N2}).", "OVERPAYMENT_NOT_ALLOWED");
 
         string gatewayRef = $"PAY-REC-{Guid.NewGuid().ToString("N")[..8].ToUpperInvariant()}";
         if (req.Method == PaymentMethod.OnlineGateway)
@@ -152,8 +158,14 @@ public class FinanceService
     {
         var invoice = await _db.VendorInvoices.FindAsync([req.VendorInvoiceId], ct)
             ?? throw new DomainException("Vendor invoice not found.", "NOT_FOUND");
+        if (invoice.Status is InvoiceStatus.Cancelled or InvoiceStatus.Paid)
+            throw new DomainException($"Cannot record payment for an invoice with status '{invoice.Status}'.", "INVALID_INVOICE_STATUS");
+
+        var remainingBalance = invoice.Amount - invoice.PaidAmount;
         if (req.Amount <= 0)
             throw new DomainException("Payment amount must be greater than zero.", "INVALID_AMOUNT");
+        if (req.Amount > remainingBalance)
+            throw new DomainException($"Payment amount ({req.Amount:N2}) exceeds remaining balance ({remainingBalance:N2}).", "OVERPAYMENT_NOT_ALLOWED");
 
         invoice.PaidAmount += req.Amount;
         invoice.Status = invoice.PaidAmount >= invoice.Amount ? InvoiceStatus.Paid : InvoiceStatus.PartiallyPaid;
