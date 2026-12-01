@@ -393,5 +393,13 @@ public class ErpAcceptanceTests : IClassFixture<CustomWebAppFactory>
         salesDepts.Should().NotBeNull();
         salesDepts!.Should().HaveCount(1);
         salesDepts![0].GetProperty("code").GetString().Should().Be("SALES");
+
+        // Unauthenticated requests must be rejected with 401 Unauthorized
+        var anonClient = _factory.CreateClient();
+        (await anonClient.GetAsync("/api/auth/me")).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        (await anonClient.GetAsync("/api/sales/customers")).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        (await anonClient.GetAsync("/api/shipments")).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        (await anonClient.GetAsync("/api/reports/executive")).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        (await anonClient.GetAsync("/api/admin/departments")).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
     }
 }

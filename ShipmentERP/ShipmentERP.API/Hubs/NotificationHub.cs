@@ -1,9 +1,11 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
 using ShipmentERP.Application.Common;
 using ShipmentERP.Domain.Entities;
 
 namespace ShipmentERP.API.Hubs;
 
+[Authorize]
 public class NotificationHub : Hub
 {
 }
